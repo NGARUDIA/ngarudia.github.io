@@ -1,0 +1,222 @@
+/* =====================================================================================
+   hoje.js — a tela inicial do técnico (tela 3 do protótipo).
+     • cartão grande do serviço de agora (Ir = mapa; Começar/Continuar = abre os passos);
+     • a lista do resto do dia;
+     • o aviso da fila local ("tudo enviado · funciona sem sinal").
+   Sem internet, mostra o último quadro guardado no aparelho e continua funcionando.
+   ===================================================================================== */
+const Hoje = (() => {
+  const esc = App.esc;
+  let elAtual = null;
+  let ctxAtual = null;
+  let dados = null;       // { servicos, clientes, aparelhos }
+  let veioDoCache = false;
+  let erro = '';
+
+  // "Domingo, 6 de dezembro".
+  function dataLonga() {
+    try {
+      const s = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    } catch (e) { return 'Hoje'; }
+  }
+
+  function saudacao() {
+    const h = new Date().getHours();
+    return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  }
+
+  function hojeISO() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function clienteDe(id) { return (dados.clientes || []).find(c => c.id === id) || {}; }
+  function aparelhoDe(id) { return (dados.aparelhos || []).find(a => a.id === id) || null; }
+  function aparelhosDe(s) { return (s.aparelhos || []).map(aparelhoDe).filter(Boolean); }
+
+  function planoNome(p) {
+    return p === 'PMOC' ? 'PMOC' : p === 'mensal' ? 'Mensal' : '';
+  }
+
+  // A etapa que a tela deve mostrar: a do banco, mas já com o que está na fila local.
+  function etapaLocal(s) {
+    const acoes = Fila.doServico(s.id);
+    if (acoes.some(a => a.tipo === 'concluir')) return 'concluido';
+    if (acoes.some(a => a.tipo === 'comecar')) return 'em_campo';
+    return s.etapa;
+  }
+
+  // Hoje = serviço em campo + os marcados para hoje ou antes. Os de outro dia ficam para o dia deles.
+  function doDia() {
+    const hoje = hojeISO();
+    return (dados.servicos || [])
+      .filter(s => etapaLocal(s) !== 'concluido')
+      .filter(s => etapaLocal(s) === 'em_campo' || !s.data || s.data <= hoje);
+  }
+
+  function mapaUrl(endereco) {
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(endereco);
+  }
+
+  // ---------- cartões ----------
+  function cartaoAgora(s) {
+    const cli = clienteDe(s.cliente_id);
+    const aps = aparelhosDe(s);
+    const emCampo = etapaLocal(s) === 'em_campo';
+    const plano = planoNome(cli.plano);
+    const endereco = String(cli.endereco || '').trim();
+    const quantos = aps.length ? aps.length + ' aparelho' + (aps.length > 1 ? 's' : '') : 'sem aparelho';
+
+    return '<div class="cartaoAgora">' +
+      '<small>' + (emCampo ? 'Em campo agora' : 'Agora') + '</small>' +
+      '<h2>' + esc(cli.nome || 'Cliente') + (plano ? ' · ' + esc(plano) : '') + '</h2>' +
+      '<p>' + esc(endereco || 'Sem endereço cadastrado') + ' · ' + esc(quantos) + '</p>' +
+      '<div class="bts">' +
+        (endereco
+          ? '<a class="bt ir" href="' + esc(mapaUrl(endereco)) + '" target="_blank" rel="noopener">📍 Ir</a>'
+          : '') +
+        '<button type="button" class="bt pri" id="hComecar">▶ ' + (emCampo ? 'Continuar' : 'Começar') + '</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function linhaServico(s) {
+    const cli = clienteDe(s.cliente_id);
+    const aps = aparelhosDe(s);
+    const emCampo = etapaLocal(s) === 'em_campo';
+    const quando = !s.data ? 'sem data' : s.data === hojeISO() ? 'hoje' : App.dataBR(s.data);
+    const detalhe = [s.descricao || 'Serviço', aps.length ? aps.length + ' aparelho' + (aps.length > 1 ? 's' : '') : '']
+      .filter(Boolean).join(' · ');
+    return '<button type="button" class="listaBt" data-serv="' + esc(s.id) + '">' +
+      '<div class="cresce"><b>' + esc(cli.nome || 'Cliente') + '</b>' +
+        '<span>' + esc(quando) + ' · ' + esc(detalhe) + '</span></div>' +
+      '<span class="selo ' + (emCampo ? 'atencao' : 'info') + '">' + (emCampo ? 'Em campo' : 'Agendado') + '</span>' +
+      '<span class="seta" aria-hidden="true">›</span>' +
+    '</button>';
+  }
+
+  function filaHTML(r) {
+    r = r || Fila.resumo();
+    const n = r.total || 0;
+    const aj = r.ajudante || 0;
+    const semSinal = !r.sinal;
+    const titulo = n === 0
+      ? (semSinal ? 'Sem sinal · tudo o que foi feito está enviado' : 'Tudo enviado · funciona sem sinal')
+      : n + ' envio' + (n > 1 ? 's' : '') + ' guardado' + (n > 1 ? 's' : '') + (semSinal ? ' (sem sinal)' : '');
+    const detalhe = aj
+      ? aj + ' arquivo' + (aj > 1 ? 's' : '') + ' esperando o ajudante (tarefa 07)'
+      : (n ? 'Vai sozinho quando o sinal voltar.' : 'Pode trabalhar mesmo sem internet.');
+    const recado = r.recados && r.recados.length ? r.recados[r.recados.length - 1].texto : '';
+    return '<div class="card filaBar">' +
+      '<span class="filaIco" aria-hidden="true">' + (n ? '📥' : '✔️') + '</span>' +
+      '<div class="cresce"><b>' + esc(titulo) + '</b><span>' + esc(detalhe) + '</span></div>' +
+      (n ? '<button type="button" class="miniBt" id="hEnviar">Enviar agora</button>' : '') +
+      '</div>' +
+      (recado
+        ? '<div class="msg err filaRecado" role="alert">' + esc(recado) +
+          '<button type="button" class="miniBt" id="hRecadoOk">OK</button></div>'
+        : '');
+  }
+
+  // ---------- desenho ----------
+  function desenhar() {
+    if (!elAtual) return;
+
+    if (!dados) {
+      elAtual.innerHTML = App.cabecalho('Hoje', dataLonga()) +
+        '<div class="card"><div class="msg err" role="alert">' + esc(erro || 'Não deu para buscar os serviços.') + '</div>' +
+        '<p class="dica">Sem internet e sem o quadro guardado neste celular, não dá para abrir o dia.</p></div>' +
+        '<button type="button" class="bt pri" id="hTentar">Tentar de novo</button>' +
+        '<div id="hFila">' + filaHTML() + '</div>';
+      ligarBotoes();
+      return;
+    }
+
+    const lista = doDia();
+    const emCampo = lista.find(s => etapaLocal(s) === 'em_campo');
+    const atual = emCampo || lista[0] || null;
+    const outros = lista.filter(s => !atual || s.id !== atual.id);
+    const nome = String(ctxAtual.usuario.nome || '').split(/\s+/)[0];
+
+    elAtual.innerHTML =
+      App.cabecalho(saudacao() + ', ' + nome, dataLonga()) +
+      (veioDoCache ? '<div class="msg info">Sem sinal: mostrando o último quadro guardado neste celular.</div>' : '') +
+      (atual
+        ? cartaoAgora(atual) +
+          (outros.length
+            ? '<div class="rot">Depois · ' + outros.length + ' serviço' + (outros.length > 1 ? 's' : '') + '</div>' +
+              '<div class="card lista" style="padding-top:4px;padding-bottom:4px">' + outros.map(linhaServico).join('') + '</div>'
+            : '')
+        : '<div class="card vazio"><div class="ico" aria-hidden="true">📅</div>' +
+          '<h2>Nenhum serviço para hoje</h2><p>Quando o escritório marcar, o serviço aparece aqui.</p></div>') +
+      '<div id="hFila">' + filaHTML() + '</div>';
+
+    ligarBotoes(atual);
+    Fila.enviar();
+  }
+
+  function ligarBotoes(atual) {
+    if (!elAtual) return;
+    const b = elAtual.querySelector('#hTentar');
+    if (b) b.addEventListener('click', () => abrir(elAtual, ctxAtual));
+
+    const bc = elAtual.querySelector('#hComecar');
+    if (bc && atual) bc.addEventListener('click', () => App.ir('servico', { id: atual.id }));
+
+    elAtual.querySelectorAll('[data-serv]').forEach(x =>
+      x.addEventListener('click', () => App.ir('servico', { id: x.dataset.serv })));
+
+    ligarFila();
+  }
+
+  // Só os botões do rodapé da fila (chamado de novo quando o rodapé é redesenhado).
+  function ligarFila() {
+    if (!elAtual) return;
+    const be = elAtual.querySelector('#hEnviar');
+    if (be) be.addEventListener('click', () => { Fila.enviar(); });
+
+    const br = elAtual.querySelector('#hRecadoOk');
+    if (br) br.addEventListener('click', () => { Fila.limparRecados(); atualizaFila(); });
+  }
+
+  // Só redesenha o rodapé da fila (não mexe no resto da tela).
+  function atualizaFila() {
+    if (!elAtual) return;
+    const box = elAtual.querySelector('#hFila');
+    if (!box) return;
+    box.innerHTML = filaHTML();
+    ligarFila();
+  }
+
+  async function abrir(el, ctx) {
+    elAtual = el;
+    ctxAtual = ctx;
+    erro = '';
+    el.innerHTML = App.cabecalho('Hoje', dataLonga()) +
+      '<div class="card vazio"><div class="ico" aria-hidden="true">📅</div><p>Buscando os serviços de hoje…</p></div>';
+    Fila.ligar();
+
+    try {
+      dados = await BD.agendaTecnico(ctx.usuario.id);
+      veioDoCache = false;
+      Fila.cacheSalvar('agenda_' + ctx.usuario.id, dados);
+    } catch (e) {
+      const guardado = Fila.cacheLer('agenda_' + ctx.usuario.id);
+      if (guardado) { dados = guardado; veioDoCache = true; }
+      else { dados = null; veioDoCache = false; erro = e.message || 'Não deu para buscar os serviços.'; }
+    }
+    if (elAtual === el) desenhar();
+  }
+
+  // A fila muda (enviou, ficou sem sinal, deu erro): atualiza só o rodapé.
+  Fila.escutar(() => { if (elAtual && document.contains(elAtual)) atualizaFila(); });
+
+  App.registrar({
+    id: 'hoje',
+    titulo: 'Hoje',
+    pode: u => u.papel === 'tecnico',
+    abrir: abrir,
+    fechar: () => { Fila.desligar(); elAtual = null; }
+  });
+})();

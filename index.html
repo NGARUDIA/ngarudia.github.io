@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<!-- =====================================================================================
+     index.html — a "casca" do app da NG (GitHub Pages).
+     Só tem o esqueleto; o comportamento fica em js/ (um arquivo por assunto).
+     Este arquivo é PÚBLICO: nada de chave secreta, ID de planilha ou dado de cliente.
+     ===================================================================================== -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NG Ar Condicionado</title>
+<meta name="theme-color" content="#2f4656">
+<meta name="description" content="NG Ar Condicionado — serviços, aparelhos e clientes.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NG">
+<link rel="icon" href="img/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/base.css">
+<!-- Aplica o tema guardado ANTES de desenhar (senão pisca o tema claro). -->
+<script>
+try {
+  var t = localStorage.getItem('ng_tema');
+  var escuro = t === 'escuro' || (t !== 'claro' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  if (escuro) document.documentElement.setAttribute('data-tema', 'escuro');
+} catch (e) { /* navegador sem localStorage: fica no tema claro */ }
+</script>
+</head>
+<body>
+<div id="carreg" class="hide"></div>
+
+<!-- ============================== LOGIN ============================== -->
+<section id="telaLogin">
+  <div class="caixaLogin">
+    <div class="card">
+      <div class="marcaLogin"><span id="marcaLogin" class="ng-logo intro" data-marca data-txt="1" style="--size:.62"></span></div>
+
+      <form id="fEntrar" autocomplete="on" novalidate>
+        <div id="mEntrar" class="msg hide" role="alert"></div>
+        <label for="usuario">Usuário</label>
+        <input id="usuario" name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false">
+        <label for="senha">Senha</label>
+        <div class="senhaLinha">
+          <input id="senha" name="senha" type="password" autocomplete="current-password">
+          <button type="button" class="ver" data-ver="senha" title="Mostrar a senha" aria-label="Mostrar a senha"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        </div>
+        <button type="submit" class="cheio">Entrar</button>
+        <p class="dica centro">Esqueceu a senha? Fale com o escritório.</p>
+      </form>
+    </div>
+    <div class="rodapeLogin">
+      <button type="button" class="lnk" data-tema-bt="texto">Tema escuro</button>
+      <span class="versao" id="versao"></span>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== QR DO APARELHO (sem login) ============================== -->
+<section id="telaQr" class="hide">
+  <div class="qrCaixa">
+    <div class="marcaQr"><span id="marcaQr" class="ng-logo intro" data-marca data-txt="1" style="--size:.5"></span></div>
+    <div id="qrConteudo"></div>
+    <div class="qrRodape">
+      <button type="button" class="lnk" data-tema-bt="texto">Tema escuro</button>
+      <span class="versao" id="versaoQr"></span>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== SISTEMA ============================== -->
+<div id="telaApp" class="hide">
+  <header>
+    <div class="hdrEsq">
+      <span class="ng-logo cmTopo" data-marca aria-label="NG Ar Condicionado"></span>
+      <b>NG Ar Condicionado</b>
+    </div>
+    <div class="hdrDir">
+      <button type="button" class="hbtn" data-tema-bt title="Trocar o tema" aria-label="Trocar o tema"></button>
+      <div id="bConta" title="Quem está usando">
+        <span class="avatar" id="quemIni"></span>
+        <span><b id="quem"></b><small id="quemP"></small></span>
+      </div>
+      <button type="button" class="hbtn" id="bSair" title="Sair" aria-label="Sair">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="vista"></main>
+  <nav id="menu" class="menuBaixo" aria-label="Menu principal"></nav>
+</div>
+
+<!-- Biblioteca oficial do Supabase, versão FIXA (não muda sozinha e quebra o sistema). -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/marca.js"></script>
+<script src="js/tema.js"></script>
+<script src="js/bd.js"></script>
+<script src="js/app.js"></script>
+<script src="js/fila.js"></script>
+<script src="js/qrcode.js"></script>
+<script src="js/qr.js"></script>
+<script src="js/ficha.js"></script>
+<script src="js/clientes.js"></script>
+<script src="js/aparelhos.js"></script>
+<script src="js/quadro.js"></script>
+<script src="js/hoje.js"></script>
+<script src="js/servico.js"></script>
+<script src="js/lerqr.js"></script>
+<script src="js/inicio.js"></script>
+<script src="js/cli-aparelhos.js"></script>
+<script src="js/cli-chamados.js"></script>
+<script src="js/cli-documentos.js"></script>
+<script src="js/login.js"></script>
+<script>
+/* O aplicativo instalado no celular precisa do service worker. Ele não guarda cópia de nada:
+   o banco tem que estar sempre atualizado. */
+try {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
+} catch (e) { }
+</script>
+</body>
+</html>

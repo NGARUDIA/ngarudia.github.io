@@ -1,0 +1,463 @@
+/* =====================================================================================
+   quadro.js — a tela inicial do escritório (Thais).
+   Um quadro só, da esquerda para a direita: Pedido → Orçamento → Agendado → Em campo →
+   Concluído. "Pago" fica na tela do Dinheiro (por isso não aparece aqui).
+   • Arrastar o cartão muda a etapa (computador). No celular, tocar no cartão abre a
+     janela com os botões de etapa — o mesmo caminho, só com cliques.
+   • "+ Novo serviço": cliente, aparelho(s), o que fazer, data e técnico (os dois últimos
+     podem ficar em branco: o serviço entra em Pedido).
+   • No cartão: orçamento (itens e valores) e o botão "Enviar ao cliente".
+   A RLS do banco é que manda: só o escritório altera serviço.
+   ===================================================================================== */
+const Quadro = (() => {
+  const ETAPAS = [
+    { id: 'pedido',    nome: 'Pedido',    cor: 'ruim' },
+    { id: 'orcamento', nome: 'Orçamento', cor: 'atencao' },
+    { id: 'agendado',  nome: 'Agendado',  cor: 'info' },
+    { id: 'em_campo',  nome: 'Em campo',  cor: 'atencao' },
+    { id: 'concluido', nome: 'Concluído', cor: 'ok' }
+  ];
+  const ORIGEM = { qr: 'pelo QR', cliente: 'pelo cliente', escritorio: 'pelo escritório', whatsapp: 'pelo WhatsApp' };
+  const DOC = { relatorio: 'Relatório', foto: 'Foto', assinatura: 'Assinatura', orcamento: 'Orçamento', recibo: 'Recibo', outro: 'Documento' };
+  const DICA_ITEM = '<p class="dica">Nenhum item ainda. O orçamento pode ficar só com a descrição.</p>';
+
+  let dados = null;      // { servicos, clientes, aparelhos, equipe }
+  let busca = '';
+  let elAtual = null;
+  let arrastando = null;
+
+  const esc = App.esc;
+
+  // ---------- peças pequenas ----------
+  function etapaDe(id) { return ETAPAS.find(e => e.id === id) || { id: id, nome: id, cor: 'info' }; }
+  function clienteDe(id) { return (dados.clientes || []).find(c => c.id === id); }
+  function aparelhoDe(id) { return (dados.aparelhos || []).find(a => a.id === id); }
+  function tecnicoDe(id) { return (dados.equipe || []).find(p => p.id === id); }
+
+  function valorItens(itens) {
+    return (itens || []).reduce((t, i) => t + Number(i && i.valor ? i.valor : 0), 0);
+  }
+
+  // A data de hoje no fuso do computador (o mesmo dia que a pessoa está vendo).
+  function hojeISO() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function numeroTexto(v) {
+    const n = Number(v);
+    return isFinite(n) && n ? String(n).replace('.', ',') : '';
+  }
+
+  function aparelhosTexto(s) {
+    return (s.aparelhos || []).map(id => {
+      const a = aparelhoDe(id);
+      return a ? a.codigo + (a.local ? ' · ' + a.local : '') : '';
+    }).filter(Boolean).join(', ');
+  }
+
+  function casaBusca(s) {
+    if (!busca) return true;
+    const alvo = App.normaliza(busca);
+    const partes = [
+      (clienteDe(s.cliente_id) || {}).nome,
+      s.descricao,
+      s.contato_nome,
+      s.contato_telefone
+    ];
+    (s.aparelhos || []).forEach(id => {
+      const a = aparelhoDe(id);
+      if (a) partes.push(a.codigo, a.tipo, a.local);
+    });
+    return App.normaliza(partes.filter(Boolean).join(' ')).indexOf(alvo) >= 0;
+  }
+
+  function aviso(txt, tipo) {
+    const m = elAtual && elAtual.querySelector('#qMsg');
+    if (!m) return;
+    m.textContent = txt || '';
+    m.className = 'msg ' + (tipo || 'info') + (txt ? '' : ' hide');
+  }
+
+  function erroNaJanela(m, txt) { m.textContent = txt; m.className = 'msg err'; }
+  function okNaJanela(m, txt) { m.textContent = txt; m.className = 'msg ok'; }
+
+  // ---------- números do topo ----------
+  function kpisHTML() {
+    const hoje = hojeISO();
+    const mes = hoje.slice(0, 7);
+    const hojeN = dados.servicos.filter(s => s.data === hoje && (s.etapa === 'agendado' || s.etapa === 'em_campo')).length;
+    const pedidos = dados.servicos.filter(s => s.etapa === 'pedido').length;
+    const vencem = dados.aparelhos.filter(a => String(a.proxima || '').slice(0, 7) === mes).length;
+    const receber = dados.servicos.filter(s => s.etapa === 'concluido').reduce((t, s) => t + valorItens(s.itens), 0);
+    return '<div class="kpis">' +
+      '<div class="kpi"><span>Hoje</span><b>' + hojeN + '</b></div>' +
+      '<div class="kpi"><span>Pedidos novos</span><b>' + pedidos + '</b></div>' +
+      '<div class="kpi"><span>Vencem este mês</span><b>' + vencem + '</b></div>' +
+      '<div class="kpi"><span>A receber</span><b>' + esc(App.dinheiro(receber)) + '</b></div>' +
+    '</div>';
+  }
+
+  // ---------- cartões e colunas ----------
+  function cardHTML(s) {
+    const cor = etapaDe(s.etapa).cor;
+    const partes = [
+      aparelhosTexto(s),
+      s.data ? App.dataBR(s.data) : '',
+      s.tecnico_id ? (tecnicoDe(s.tecnico_id) || {}).nome : ''
+    ].filter(Boolean);
+    return '<button type="button" class="tij ' + cor + '" draggable="true" data-id="' + esc(s.id) + '">' +
+      '<b>' + esc((clienteDe(s.cliente_id) || {}).nome || 'Cliente') + '</b>' +
+      '<small>' + esc(s.descricao || 'Sem descrição') + '</small>' +
+      (partes.length ? '<small>' + esc(partes.join(' · ')) + '</small>' : '') +
+    '</button>';
+  }
+
+  function colunaHTML(col, lista) {
+    const itens = lista.filter(s => s.etapa === col.id);
+    return '<div class="col" data-etapa="' + col.id + '">' +
+      '<h3>' + esc(col.nome) + '<em>' + itens.length + '</em></h3>' +
+      (itens.length ? itens.map(cardHTML).join('') : '<p class="dica">—</p>') +
+    '</div>';
+  }
+
+  function ligaCartoes() {
+    const q = elAtual.querySelector('#qQuadro');
+    q.querySelectorAll('.tij').forEach(b => {
+      b.addEventListener('click', () => abrirServico(b.dataset.id));
+    });
+  }
+
+  function pintaQuadro() {
+    const q = elAtual.querySelector('#qQuadro');
+    if (!q) return;
+    const lista = dados.servicos.filter(casaBusca);
+    q.innerHTML = ETAPAS.map(col => colunaHTML(col, lista)).join('');
+    ligaCartoes();
+  }
+
+  // ---------- a tela ----------
+  function desenhar(el) {
+    elAtual = el;
+    el.innerHTML =
+      App.cabecalho('Quadro de serviços', 'Escritório') +
+      '<div class="busca">' +
+        '<input id="qBusca" type="search" placeholder="Buscar cliente, aparelho ou código NG-…" value="' + esc(busca) + '" aria-label="Buscar no quadro">' +
+        '<button type="button" class="bt pri" id="qNovo">+ Novo serviço</button>' +
+      '</div>' +
+      kpisHTML() +
+      '<div class="quadro" id="qQuadro"></div>' +
+      '<div id="qMsg" class="msg hide" role="alert"></div>' +
+      '<p class="dica centro">Arraste o cartão para a etapa ao lado. No celular, toque no cartão.</p>';
+
+    const campo = el.querySelector('#qBusca');
+    campo.addEventListener('input', () => { busca = campo.value; pintaQuadro(); });
+    el.querySelector('#qNovo').addEventListener('click', novo);
+
+    const q = el.querySelector('#qQuadro');
+    q.addEventListener('dragstart', ev => {
+      const c = ev.target.closest('.tij');
+      if (!c) return;
+      arrastando = c.dataset.id;
+      try { ev.dataTransfer.setData('text/plain', arrastando); } catch (e) { /* navegador antigo */ }
+      ev.dataTransfer.effectAllowed = 'move';
+    });
+    q.addEventListener('dragend', () => {
+      arrastando = null;
+      q.querySelectorAll('.col').forEach(c => c.classList.remove('porCima'));
+    });
+    q.addEventListener('dragover', ev => {
+      const col = ev.target.closest('.col');
+      if (!col) return;
+      ev.preventDefault();
+      col.classList.add('porCima');
+    });
+    q.addEventListener('dragleave', ev => {
+      const col = ev.target.closest('.col');
+      if (col) col.classList.remove('porCima');
+    });
+    q.addEventListener('drop', ev => {
+      const col = ev.target.closest('.col');
+      if (!col) return;
+      ev.preventDefault();
+      col.classList.remove('porCima');
+      if (arrastando) mover(arrastando, col.dataset.etapa);
+    });
+
+    pintaQuadro();
+  }
+
+  function erroTela(el, txt) {
+    el.innerHTML = App.cabecalho('Quadro', 'Escritório') +
+      '<div class="card"><div class="msg err" role="alert">' + esc(txt) + '</div></div>' +
+      '<button type="button" class="bt sec2" id="qTentar">Tentar de novo</button>';
+    el.querySelector('#qTentar').addEventListener('click', () => App.ir('quadro'));
+  }
+
+  async function abrir(el) {
+    elAtual = el;
+    el.innerHTML = App.cabecalho('Quadro', 'Escritório') +
+      '<div class="card vazio"><div class="ico" aria-hidden="true">🗂️</div><p>Buscando os serviços…</p></div>';
+    try {
+      dados = await BD.quadroDados();
+      desenhar(el);
+    } catch (e) {
+      erroTela(el, e.message || 'Não deu para buscar o quadro.');
+    }
+  }
+
+  async function recarregar() {
+    try {
+      dados = await BD.quadroDados();
+      desenhar(elAtual);
+    } catch (e) {
+      aviso(e.message || 'Não deu para atualizar o quadro.', 'err');
+    }
+  }
+
+  // ---------- mudar de etapa (clique ou arrasto) ----------
+  async function mover(id, etapa) {
+    const s = (dados.servicos || []).find(x => x.id === id);
+    if (!s || s.etapa === etapa) return;
+    const antes = s.etapa;
+    s.etapa = etapa;
+    pintaQuadro();
+    try {
+      await BD.servicoSalvar(id, { etapa: etapa });
+      aviso('Serviço de ' + ((clienteDe(s.cliente_id) || {}).nome || 'cliente') +
+        ' foi para ' + etapaDe(etapa).nome + '.', 'ok');
+    } catch (e) {
+      s.etapa = antes;
+      pintaQuadro();
+      aviso(e.message || 'Não deu para mudar a etapa.', 'err');
+    }
+  }
+
+  // ---------- janela de um serviço (orçamento, data, técnico e etapa) ----------
+  function itensDoModal(j) {
+    return Array.from(j.el.querySelectorAll('.itemOrc')).map(linha => {
+      const descricao = linha.querySelector('.desc').value.trim();
+      const valor = App.numero(linha.querySelector('.num').value);
+      return { descricao: descricao || 'Item', valor: isFinite(valor) ? valor : 0 };
+    });
+  }
+
+  function camposDoModal(j) {
+    return {
+      descricao: j.el.querySelector('#sDesc').value.trim(),
+      data: j.el.querySelector('#sData').value || null,
+      tecnico_id: j.el.querySelector('#sTec').value || null,
+      itens: itensDoModal(j)
+    };
+  }
+
+  function linhaItem(it) {
+    return '<div class="itemOrc">' +
+      '<input class="desc" placeholder="O que é (ex.: capacitor)" value="' + esc(it.descricao) + '">' +
+      '<input class="num" inputmode="decimal" placeholder="0,00" value="' + esc(numeroTexto(it.valor)) + '">' +
+      '<button type="button" class="itemX" title="Tirar este item" aria-label="Tirar este item">✕</button>' +
+    '</div>';
+  }
+
+  function htmlServico(s) {
+    const cli = clienteDe(s.cliente_id) || {};
+    const aps = (s.aparelhos || []).map(aparelhoDe).filter(Boolean);
+    const tecnicos = (dados.equipe || []).filter(p => p.papel === 'tecnico');
+    const contato = [s.contato_nome, s.contato_telefone].filter(Boolean).join(' · ');
+    const origem = ORIGEM[s.origem] || s.origem || '';
+    const docs = (dados.documentos || []).filter(d => d.servico_id === s.id);
+    return '<h2>' + esc(cli.nome || 'Cliente') + '</h2>' +
+      '<p class="dica">' + esc(etapaDe(s.etapa).nome) + (origem ? ' · ' + esc(origem) : '') +
+        (contato ? ' · ' + esc(contato) : '') + '</p>' +
+      (aps.length ? '<p class="dica">❄️ ' + esc(aps.map(a => a.codigo + ' · ' + a.tipo + (a.local ? ' (' + a.local + ')' : '')).join('; ')) + '</p>' : '') +
+      '<label for="sDesc">O que fazer</label>' +
+      '<textarea id="sDesc">' + esc(s.descricao || '') + '</textarea>' +
+      '<div class="grid2">' +
+        '<div><label for="sData">Data</label><input id="sData" type="date" value="' + esc(s.data || '') + '"></div>' +
+        '<div><label for="sTec">Técnico</label><select id="sTec">' +
+          '<option value="">— sem técnico —</option>' +
+          tecnicos.map(p => '<option value="' + esc(p.id) + '"' + (p.id === s.tecnico_id ? ' selected' : '') + '>' + esc(p.nome) + '</option>').join('') +
+        '</select></div>' +
+      '</div>' +
+      '<div class="rot">Orçamento</div>' +
+      '<div id="sItens"></div>' +
+      '<button type="button" class="bt sec2" id="sAdd" style="padding:10px;font-size:14px">+ Adicionar item</button>' +
+      '<p class="total" id="sTotal"></p>' +
+      '<div class="msg hide" id="sMsg" role="alert"></div>' +
+      '<button type="button" class="bt pri" id="sSalvar">Salvar</button>' +
+      ((s.etapa === 'pedido' || s.etapa === 'orcamento')
+        ? '<button type="button" class="bt sec2" id="sEnviar">Enviar ao cliente (vira Orçamento)</button>'
+        : '') +
+      '<div class="rot">Mudar de etapa</div>' +
+      '<div class="etapaBt">' + ETAPAS.filter(e => e.id !== s.etapa).map(e =>
+        '<button type="button" class="bt sec2" data-etapa="' + e.id + '">' + esc(e.nome) + '</button>'
+      ).join('') + '</div>' +
+      '<div class="rot">Documentos</div>' +
+      (docs.length
+        ? '<div class="card docsSrv">' + docs.map(d =>
+            '<div class="linha"><div class="cresce"><b>' + esc(DOC[d.tipo] || d.tipo) + '</b>' +
+              '<span>' + esc(d.nome) + '</span></div>' +
+            '<a class="miniBt" href="' + esc(d.url) + '" target="_blank" rel="noopener">Abrir</a></div>').join('') + '</div>'
+        : '<p class="dica">Nada ainda. Fotos, assinatura e o relatório entram aqui quando o técnico concluir.</p>') +
+      '<button type="button" class="bt sec2" id="sFechar">Fechar</button>';
+  }
+
+  function abrirServico(id) {
+    const s = (dados.servicos || []).find(x => x.id === id);
+    if (!s) return;
+    const j = App.janela(htmlServico(s));
+    const itensEl = j.el.querySelector('#sItens');
+    const totalEl = j.el.querySelector('#sTotal');
+    const msgEl = j.el.querySelector('#sMsg');
+
+    function total() {
+      totalEl.textContent = 'Total: ' + App.dinheiro(itensDoModal(j).reduce((t, i) => t + i.valor, 0));
+    }
+    function pintaItens() {
+      const lista = s.itens || [];
+      itensEl.innerHTML = lista.length ? lista.map(linhaItem).join('') : DICA_ITEM;
+      total();
+    }
+    pintaItens();
+
+    itensEl.addEventListener('input', total);
+    itensEl.addEventListener('click', ev => {
+      const x = ev.target.closest('.itemX');
+      if (!x) return;
+      x.closest('.itemOrc').remove();
+      if (!itensEl.querySelector('.itemOrc')) itensEl.innerHTML = DICA_ITEM;
+      total();
+    });
+
+    j.el.querySelector('#sAdd').addEventListener('click', () => {
+      if (!itensEl.querySelector('.itemOrc')) itensEl.innerHTML = '';
+      itensEl.insertAdjacentHTML('beforeend', linhaItem({ descricao: '', valor: 0 }));
+      total();
+    });
+
+    // Trava os botões enquanto o banco responde (evita clique duplo).
+    async function comBotoes(fn) {
+      const bts = j.el.querySelectorAll('button');
+      bts.forEach(b => { b.disabled = true; });
+      try { return await fn(); }
+      catch (e) { erroNaJanela(msgEl, e.message || 'Não deu para salvar.'); }
+      finally { bts.forEach(b => { b.disabled = false; }); }
+    }
+
+    function conferir(campos) {
+      if (campos.descricao.length < 3) throw new Error('Escreva o que fazer (pelo menos 3 letras).');
+    }
+
+    j.el.querySelector('#sFechar').addEventListener('click', j.fechar);
+
+    j.el.querySelector('#sSalvar').addEventListener('click', () => comBotoes(async () => {
+      const campos = camposDoModal(j);
+      conferir(campos);
+      await BD.servicoSalvar(s.id, campos);
+      Object.assign(s, campos);
+      pintaQuadro();
+      okNaJanela(msgEl, 'Salvo.');
+    }));
+
+    const bEnviar = j.el.querySelector('#sEnviar');
+    if (bEnviar) bEnviar.addEventListener('click', () => comBotoes(async () => {
+      const campos = camposDoModal(j);
+      conferir(campos);
+      campos.etapa = 'orcamento';
+      await BD.servicoSalvar(s.id, campos);
+      Object.assign(s, campos);
+      j.fechar();
+      pintaQuadro();
+      aviso('Orçamento salvo. O serviço foi para a coluna Orçamento.', 'ok');
+    }));
+
+    j.el.querySelectorAll('[data-etapa]').forEach(b => b.addEventListener('click', () => comBotoes(async () => {
+      const campos = camposDoModal(j);
+      conferir(campos);
+      campos.etapa = b.dataset.etapa;
+      await BD.servicoSalvar(s.id, campos);
+      Object.assign(s, campos);
+      j.fechar();
+      pintaQuadro();
+      aviso('Serviço de ' + ((clienteDe(s.cliente_id) || {}).nome || 'cliente') +
+        ' foi para ' + etapaDe(campos.etapa).nome + '.', 'ok');
+    })));
+  }
+
+  // ---------- novo serviço ----------
+  function novo() {
+    if (!dados.clientes.length) {
+      aviso('Cadastre um cliente antes de abrir serviço (menu Clientes).', 'err');
+      return;
+    }
+    const tecnicos = (dados.equipe || []).filter(p => p.papel === 'tecnico');
+    const j = App.janela(
+      '<h2>Novo serviço</h2>' +
+      '<label for="nCli">Cliente</label><select id="nCli">' +
+        dados.clientes.map(c => '<option value="' + esc(c.id) + '">' + esc(c.nome) + '</option>').join('') +
+      '</select>' +
+      '<div class="rot">Aparelho(s)</div>' +
+      '<div id="nAps" class="card" style="padding:4px 12px"></div>' +
+      '<label for="nDesc">O que fazer</label>' +
+      '<textarea id="nDesc" placeholder="Ex.: não está gelando; orçar 3 splits; limpeza…"></textarea>' +
+      '<div class="grid2">' +
+        '<div><label for="nData">Data (pode ficar em branco)</label><input id="nData" type="date"></div>' +
+        '<div><label for="nTec">Técnico (pode ficar em branco)</label><select id="nTec">' +
+          '<option value="">— sem técnico —</option>' +
+          tecnicos.map(p => '<option value="' + esc(p.id) + '">' + esc(p.nome) + '</option>').join('') +
+        '</select></div>' +
+      '</div>' +
+      '<p class="dica">Data e técnico em branco: o serviço fica em Pedido e você marca depois.</p>' +
+      '<div class="msg hide" id="nMsg" role="alert"></div>' +
+      '<button type="button" class="bt pri" id="nSalvar">Criar serviço</button>' +
+      '<button type="button" class="bt sec2" id="nFechar">Cancelar</button>'
+    );
+    const selCli = j.el.querySelector('#nCli');
+    const box = j.el.querySelector('#nAps');
+    const msgEl = j.el.querySelector('#nMsg');
+
+    function pintaAparelhos() {
+      const lista = dados.aparelhos.filter(a => a.cliente_id === selCli.value);
+      box.innerHTML = lista.length
+        ? lista.map(a => '<label class="cbLinha"><input type="checkbox" value="' + esc(a.id) + '">' +
+            '<span><b>' + esc(a.codigo) + ' · ' + esc(a.tipo) + '</b>' +
+            (a.local ? '<small>' + esc(a.local) + '</small>' : '') + '</span></label>').join('')
+        : '<p class="dica">Este cliente ainda não tem aparelho cadastrado. Dá para criar o serviço sem aparelho e cadastrar depois em Clientes.</p>';
+    }
+    selCli.addEventListener('change', pintaAparelhos);
+    pintaAparelhos();
+
+    j.el.querySelector('#nFechar').addEventListener('click', j.fechar);
+
+    j.el.querySelector('#nSalvar').addEventListener('click', async () => {
+      const descricao = j.el.querySelector('#nDesc').value.trim();
+      if (descricao.length < 3) return erroNaJanela(msgEl, 'Escreva o que fazer (pelo menos 3 letras).');
+      const b = j.el.querySelector('#nSalvar');
+      b.disabled = true;
+      try {
+        await BD.servicoCriar({
+          cliente_id: selCli.value,
+          aparelhos: Array.from(box.querySelectorAll('input:checked')).map(i => i.value),
+          tecnico_id: j.el.querySelector('#nTec').value || null,
+          data: j.el.querySelector('#nData').value || null,
+          descricao: descricao
+        });
+        j.fechar();
+        await recarregar();
+        aviso('Serviço criado em Pedido.', 'ok');
+      } catch (e) {
+        erroNaJanela(msgEl, e.message || 'Não deu para criar o serviço.');
+        b.disabled = false;
+      }
+    });
+  }
+
+  App.registrar({
+    id: 'quadro',
+    titulo: 'Quadro',
+    pode: u => u.papel === 'escritorio',
+    abrir: abrir
+  });
+
+  return { quadros: () => dados };   // usado só para depuração no console
+})();

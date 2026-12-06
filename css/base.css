@@ -1,0 +1,663 @@
+/* =====================================================================================
+   base.css — aparência do sistema novo da NG.
+   Cores e peças vieram do protótipo (prototipo/index.html): azul #0aa6cd, grafite #2f4656,
+   cartões, botões grandes e menu de baixo. Tema claro e escuro.
+   O logo é desenhado pelo js/marca.js; aqui ficam só as animações do vento.
+   ===================================================================================== */
+
+/* Cores do tema claro (padrão). O escuro só troca estas variáveis. */
+:root {
+  --azul: #0aa6cd;
+  --azul-esc: #0789aa;
+  --azul-bg: #e3f4f9;
+  --grafite: #2f4656;
+  --logo-esc: #2f4656;
+  --fundo: #eef3f5;
+  --cartao: #fff;
+  --texto: #22343c;
+  --suave: #6b7c84;
+  --linha: #e2e8eb;
+  --verde: #0f6e56;
+  --verde-bg: #e1f5ee;
+  --ambar: #854f0b;
+  --ambar-bg: #faeeda;
+  --vermelho: #a32d2d;
+  --vermelho-bg: #fcebeb;
+  --raio: 18px;
+  --ease: cubic-bezier(.65, 0, .25, 1);
+  --sombra: 0 8px 28px #1b465014;
+}
+
+html[data-tema="escuro"] {
+  --grafite: #cfe0e6;
+  --logo-esc: #cfe0e6;
+  --fundo: #0e171b;
+  --cartao: #162229;
+  --texto: #dce7eb;
+  --suave: #8ea2aa;
+  --linha: #263741;
+  --azul-bg: #123440;
+  --verde: #5dcaa5;
+  --verde-bg: #12352c;
+  --ambar: #f2b65c;
+  --ambar-bg: #3a2a12;
+  --vermelho: #f09595;
+  --vermelho-bg: #3d1c1c;
+  --sombra: 0 8px 28px #0006;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { min-height: 100%; }
+body {
+  margin: 0;
+  background: var(--fundo);
+  color: var(--texto);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+h1, h2, h3 { margin: 0; color: var(--grafite); letter-spacing: -.01em; }
+.hide { display: none !important; }
+
+/* ===================== LOGO NG (símbolo + "Condicionado") ===================== */
+.ng-logo { --size: 1; display: inline-flex; align-items: center; gap: calc(8px * var(--size)); user-select: none; }
+.ng-logo svg { width: calc(120px * var(--size)); height: auto; overflow: visible; flex: none; }
+.ng-logo path[fill="#2f4656"] { fill: var(--logo-esc); }
+.ng-logo .wind { stroke: #fff; fill: none; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 0; }
+.ng-logo .ng-mid { fill: var(--logo-esc); }
+.ng-logo .ng-mid .t-ar { fill: var(--azul); }
+.ng-logo .word {
+  font-weight: 700;
+  font-style: italic;
+  white-space: nowrap;
+  font-size: calc(40px * var(--size));
+  letter-spacing: -.04em;
+  line-height: 1;
+  color: var(--azul);
+}
+
+/* Entrada: o vento "sopra" e o nome aparece. */
+.ng-logo.intro .wind { stroke-dashoffset: 1; animation: ng-blow .95s var(--ease) forwards; }
+.ng-logo.intro .w2 { animation-delay: .18s; }
+.ng-logo.intro .w3 { animation-delay: .36s; }
+.ng-logo.intro .ng-mid { animation: ng-surge .6s var(--ease) .75s both; }
+.ng-logo.intro .word { animation: ng-in .7s var(--ease) 1s both; }
+
+/* Carregando: o vento gira sem parar. */
+.ng-logo.gira .wind { animation: ng-gust 1.8s var(--ease) infinite; }
+.ng-logo.gira .w2 { animation-delay: .2s; }
+.ng-logo.gira .w3 { animation-delay: .4s; }
+
+@keyframes ng-blow { to { stroke-dashoffset: 0; } }
+@keyframes ng-surge { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ng-in { from { opacity: 0; transform: translateX(-14px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes ng-gust { 0% { stroke-dashoffset: 1; } 45%, 62% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -1; } }
+
+/* ===================== LOGIN ===================== */
+#telaLogin { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+.caixaLogin { width: 100%; max-width: 400px; }
+.caixaLogin .card { padding: 26px 22px; border-radius: 22px; }
+.marcaLogin { display: flex; justify-content: center; margin: 0 0 18px; }
+label { display: block; font-size: 13px; font-weight: 600; color: var(--suave); margin: 12px 2px 4px; }
+input {
+  width: 100%;
+  padding: 13px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--linha);
+  background: var(--fundo);
+  color: var(--texto);
+  font: inherit;
+  font-size: 16px;
+}
+input:focus { outline: none; border-color: var(--azul); box-shadow: 0 0 0 4px #0aa6cd26; background: var(--cartao); }
+.senhaLinha { position: relative; }
+.senhaLinha input { padding-right: 50px; }
+.senhaLinha .ver {
+  position: absolute; right: 4px; top: 4px;
+  width: 40px; height: 40px;
+  display: grid; place-items: center;
+  border-radius: 10px; color: var(--azul-esc); background: none;
+}
+.senhaLinha .ver:hover { background: var(--azul-bg); }
+.ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ver .ico { width: 20px; height: 20px; }
+
+button.cheio {
+  width: 100%;
+  margin-top: 8px;
+  padding: 15px;
+  border-radius: 14px;
+  background: var(--azul);
+  color: #fff;
+  font-weight: 700;
+  font-size: 16px;
+  box-shadow: 0 8px 20px #0aa6cd40;
+  transition: background .15s, transform .15s;
+}
+button.cheio:hover { background: var(--azul-esc); }
+button.cheio:active { transform: scale(.98); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+
+.rodapeLogin { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding: 0 4px; }
+.rodapeLogin .lnk { min-height: 36px; padding: 4px 8px; border-radius: 10px; color: var(--suave); font-size: 13px; font-weight: 500; }
+.rodapeLogin .lnk:hover { color: var(--azul-esc); background: var(--azul-bg); }
+.rodapeLogin .versao { font-size: 12px; color: var(--suave); }
+.dica { font-size: 12.5px; color: var(--suave); margin: 12px 0 0; }
+.centro { text-align: center; }
+
+/* ===================== MENSAGENS ===================== */
+.msg { border-radius: 12px; padding: 10px 12px; margin: 6px 0 10px; font-size: 14px; }
+.msg.err { background: var(--vermelho-bg); color: var(--vermelho); }
+.msg.ok { background: var(--verde-bg); color: var(--verde); }
+.msg.info { background: var(--azul-bg); color: var(--azul-esc); }
+
+/* ===================== BARRA DE CARREGAMENTO ===================== */
+#carreg { position: fixed; top: 0; left: 0; right: 0; height: 3px; overflow: hidden; z-index: 100; pointer-events: none; }
+#carreg:after { content: ""; position: absolute; top: 0; width: 40%; height: 100%; background: var(--azul); animation: carreg 1.1s ease-in-out infinite; }
+@keyframes carreg { 0% { left: -40%; } 100% { left: 100%; } }
+
+/* ===================== DEPOIS DO LOGIN: topo, conteúdo e menu de baixo ===================== */
+header {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 16px;
+  background: var(--cartao);
+  border-bottom: 1px solid var(--linha);
+}
+.hdrEsq { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hdrEsq b { font-size: 16px; color: var(--grafite); white-space: nowrap; }
+.cmTopo { --size: .34; }
+.hdrDir { display: flex; align-items: center; gap: 4px; }
+.hbtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 6px 10px; border-radius: 12px;
+  color: var(--azul-esc); background: var(--azul-bg);
+}
+.hbtn:hover { background: var(--azul-bg); filter: brightness(.97); }
+#bConta { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 8px 4px 4px; border-radius: 12px; background: none; color: var(--texto); }
+#bConta:hover { background: var(--fundo); }
+#bConta b { display: block; font-size: 13px; line-height: 1.15; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#bConta small { display: block; font-size: 11px; color: var(--suave); font-weight: 600; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--azul-bg); color: var(--azul-esc); font-weight: 800; font-size: 12px; }
+
+main { max-width: 900px; margin: 0 auto; padding: 16px 16px 100px; min-width: 0; }
+.card { background: var(--cartao); border-radius: var(--raio); box-shadow: var(--sombra); padding: 16px; margin-bottom: 12px; }
+.topo { padding: 16px 4px 8px; display: flex; align-items: center; justify-content: space-between; }
+.topo small { color: var(--suave); display: block; font-size: 12px; text-transform: capitalize; }
+.topo h2 { font-size: 22px; margin: 2px 0 0; }
+.vazio { text-align: center; padding: 40px 20px; }
+.vazio .ico { font-size: 34px; line-height: 1; margin-bottom: 10px; }
+.vazio h2 { font-size: 19px; margin: 0 0 6px; }
+.vazio p { margin: 0; color: var(--suave); font-size: 14px; }
+
+.menuBaixo {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  max-width: 560px; margin: 0 auto;
+  display: flex; justify-content: space-around;
+  padding: 8px 6px calc(10px + env(safe-area-inset-bottom));
+  background: var(--cartao);
+  border: 1px solid var(--linha);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -6px 24px #1b465012;
+}
+.menuBaixo button {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-height: 0; padding: 5px 12px; border-radius: 12px;
+  font-size: 11px; color: var(--suave);
+}
+.menuBaixo button i { font-style: normal; font-size: 20px; line-height: 1.1; }
+.menuBaixo button.on { color: var(--azul-esc); font-weight: 700; background: var(--azul-bg); }
+
+/* No tema escuro, o azul-escuro fica fraco: usa o azul vivo nos textos sobre fundo azulado. */
+html[data-tema="escuro"] .menuBaixo button.on,
+html[data-tema="escuro"] .hbtn,
+html[data-tema="escuro"] .avatar,
+html[data-tema="escuro"] .senhaLinha .ver,
+html[data-tema="escuro"] .msg.info,
+html[data-tema="escuro"] .rodapeLogin .lnk:hover { color: var(--azul); }
+
+/* ===================== CELULAR (até 600px) ===================== */
+@media (max-width: 600px) {
+  body { overflow-x: clip; }
+  header { padding: 8px; gap: 4px; }
+  .hdrEsq b { display: none; }
+  .cmTopo { --size: .3; }
+  #bConta > span:last-child { display: none; }
+  #bConta { padding: 4px; }
+  main { padding: 10px 10px 92px; }
+  .caixaLogin .card { padding: 22px 18px; }
+  .topo { padding: 12px 4px 6px; }
+  .topo h2 { font-size: 20px; }
+  .vazio { padding: 32px 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ng-logo, .ng-logo * { animation: none !important; }
+  .ng-logo .wind { stroke-dashoffset: 0 !important; }
+  #carreg:after { animation: none; width: 100%; }
+}
+
+/* =====================================================================================
+   PEÇAS COMUNS DAS TELAS (QR, ficha): rótulo, linha, selo, botão grande e anel.
+   Vieram do protótipo (prototipo/index.html) para as telas novas usarem o mesmo visual.
+   ===================================================================================== */
+textarea {
+  width: 100%;
+  padding: 13px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--linha);
+  background: var(--fundo);
+  color: var(--texto);
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+  min-height: 84px;
+}
+textarea:focus { outline: none; border-color: var(--azul); box-shadow: 0 0 0 4px #0aa6cd26; background: var(--cartao); }
+
+.rot {
+  font-size: 12px; font-weight: 600; color: var(--suave);
+  text-transform: uppercase; letter-spacing: .06em; margin: 16px 4px 8px;
+}
+.linha { display: flex; align-items: center; gap: 12px; }
+.linha + .linha { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--linha); }
+.cresce { flex: 1; min-width: 0; }
+.cresce b { display: block; color: var(--grafite); }
+.cresce span { color: var(--suave); font-size: 13px; }
+
+/* Lista de linhas clicáveis (clientes, aparelhos do cliente). */
+.lista { padding: 4px 14px; }
+.listaBt {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; padding: 12px 2px; text-align: left;
+  border-top: 1px solid var(--linha);
+}
+.listaBt:first-child { border-top: 0; }
+.listaBt .seta { color: var(--suave); font-size: 20px; line-height: 1; }
+
+.selo { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
+.selo.ok { background: var(--verde-bg); color: var(--verde); }
+.selo.atencao { background: var(--ambar-bg); color: var(--ambar); }
+.selo.ruim { background: var(--vermelho-bg); color: var(--vermelho); }
+.selo.info { background: var(--azul-bg); color: var(--azul-esc); }
+
+.bt {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; padding: 16px; border-radius: 16px;
+  font-weight: 700; font-size: 16px; transition: transform .15s;
+}
+.bt:active { transform: scale(.97); }
+.bt.pri { background: var(--azul); color: #fff; box-shadow: 0 8px 20px #0aa6cd40; }
+.bt.sec2 { background: var(--cartao); color: var(--grafite); box-shadow: var(--sombra); }
+.bt + .bt { margin-top: 10px; }
+
+/* Anel da situação: o arco mostra o tempo já andado até a próxima manutenção. */
+.anel {
+  --p: 70;
+  width: 132px; height: 132px; border-radius: 50%;
+  margin: 14px auto 12px; display: grid; place-items: center;
+  background: conic-gradient(var(--cor, var(--verde)) calc(var(--p) * 1%), var(--linha) 0);
+}
+.anel > div {
+  width: 108px; height: 108px; border-radius: 50%;
+  background: var(--cartao); display: grid; place-items: center; text-align: center;
+}
+.anel b { font-size: 26px; color: var(--grafite); display: block; line-height: 1; }
+.anel span { font-size: 12px; color: var(--suave); line-height: 1.2; display: block; margin-top: 4px; }
+
+/* =====================================================================================
+   PÁGINA DO QR (aberta pela etiqueta, sem login)
+   ===================================================================================== */
+#telaQr { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px 14px 28px; }
+.qrCaixa { width: 100%; max-width: 420px; }
+.marcaQr { display: flex; justify-content: center; margin-bottom: 14px; }
+.qrCaixa .card { padding: 22px 18px; border-radius: 22px; }
+.qrCod { display: inline-block; }
+.qrTipo { text-align: center; font-size: 20px; margin: 10px 0 2px; }
+.qrSub { text-align: center; color: var(--suave); font-size: 14px; }
+.qrDatas { display: flex; gap: 12px; margin-top: 16px; text-align: left; }
+.qrDatas > div { flex: 1; min-width: 0; }
+.qrDatas span { display: block; color: var(--suave); font-size: 12px; }
+.qrDatas b { color: var(--grafite); }
+.qrNota { text-align: center; font-size: 12px; color: var(--suave); margin-top: 16px; }
+.qrCheck { font-size: 40px; line-height: 1; margin-bottom: 8px; }
+.qrRodape {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 12px; padding: 0 4px; color: var(--suave); font-size: 12px;
+}
+.qrRodape .lnk { min-height: 36px; padding: 4px 8px; border-radius: 10px; color: var(--suave); font-size: 13px; font-weight: 500; }
+.qrRodape .lnk:hover { color: var(--azul-esc); background: var(--azul-bg); }
+html[data-tema="escuro"] .qrRodape .lnk:hover { color: var(--azul); }
+
+/* =====================================================================================
+   ETIQUETAS (impressão em A4, 3 colunas × 4 linhas por folha)
+   A prévia aparece por cima da tela; na impressão só ela vai para o papel.
+   ===================================================================================== */
+#etiquetas {
+  /* Fundo branco de papel: o logo e o azul não podem seguir o tema escuro. */
+  --logo-esc: #2f4656;
+  --azul: #0aa6cd;
+  position: fixed; inset: 0; z-index: 200; overflow: auto;
+  background: #fff; color: #111; padding: 12px;
+}
+.etqBarra { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.etqBarra b { color: #111; }
+.etqBarra > span { display: flex; gap: 8px; flex-wrap: wrap; }
+.etqBarra .bt { width: auto; padding: 10px 18px; margin: 0; }
+.etqFolha { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; max-width: 210mm; margin: 0 auto; }
+.etq {
+  border: 1px dashed #b9c4c9; border-radius: 6px; padding: 3mm;
+  height: 66mm; display: flex; flex-direction: column; align-items: center; text-align: center;
+  break-inside: avoid; page-break-inside: avoid;
+}
+.etqTopo { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.etqLogo { --size: .2; }
+.etqCod { font-weight: 800; font-size: 16px; letter-spacing: .02em; color: #111; }
+.etqQr { width: 30mm; height: 30mm; margin: 2mm 0 1mm; }
+.etqSemQr { width: 30mm; height: 30mm; margin: 2mm 0 1mm; display: grid; place-items: center; font-size: 9px; color: #a32d2d; border: 1px dashed #a32d2d; }
+.etqInfo b { display: block; font-size: 11px; color: #111; line-height: 1.2; }
+.etqInfo span { font-size: 10px; color: #444; }
+.etqPe { margin-top: auto; font-size: 9px; color: #555; }
+
+@media print {
+  body > *:not(#etiquetas) { display: none !important; }
+  #etiquetas { position: static; padding: 0; background: #fff; overflow: visible; }
+  .etqBarra { display: none; }
+  .etqFolha { max-width: none; grid-template-columns: repeat(3, 1fr); }
+  .etq { border: 1px dashed #ccc; height: 66mm; }
+  @page { size: A4; margin: 8mm; }
+}
+
+/* =====================================================================================
+   CELULAR: a página do QR e as etiquetas também precisam caber.
+   ===================================================================================== */
+@media (max-width: 600px) {
+  #telaQr { padding: 14px 10px 24px; }
+  .qrCaixa .card { padding: 18px 14px; }
+  .anel { width: 120px; height: 120px; }
+  .anel > div { width: 98px; height: 98px; }
+  #etiquetas { padding: 8px; }
+  .etqFolha { grid-template-columns: repeat(2, 1fr); }
+  .etq { height: 60mm; }
+  .etqBarra .bt { padding: 9px 14px; }
+}
+
+/* =====================================================================================
+   ESCRITÓRIO (tarefa 04): números do topo, busca, quadro que arrasta, janelas e orçamento.
+   ===================================================================================== */
+.busca { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+.busca input { flex: 1; min-width: 0; }
+.busca .bt { width: auto; padding: 13px 18px; white-space: nowrap; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+.kpi { background: var(--cartao); border-radius: 16px; padding: 12px 14px; box-shadow: var(--sombra); min-width: 0; }
+.kpi span { display: block; font-size: 12px; color: var(--suave); }
+.kpi b { display: block; font-size: 22px; color: var(--grafite); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* O quadro: 5 colunas. No celular as colunas ficam largas e deslizam para o lado. */
+.quadro { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.col { border-radius: 16px; padding: 8px; min-height: 90px; border: 2px dashed transparent; }
+.col.porCima { border-color: var(--azul); background: var(--azul-bg); }
+.col h3 { font-size: 13px; display: flex; justify-content: space-between; gap: 6px; margin: 2px 4px 8px; color: var(--grafite); }
+.col h3 em { font-style: normal; color: var(--suave); font-weight: 500; }
+.tij {
+  display: block; width: 100%; text-align: left;
+  background: var(--cartao); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px;
+  box-shadow: var(--sombra); border-left: 4px solid var(--azul);
+  cursor: grab; font-size: 13px; transition: transform .15s;
+}
+.tij:hover { transform: translateY(-2px); }
+.tij b { display: block; color: var(--grafite); font-size: 13.5px; }
+.tij small { display: block; color: var(--suave); font-size: 12px; margin-top: 2px; }
+.tij.ruim { border-left-color: var(--vermelho); }
+.tij.atencao { border-left-color: var(--ambar); }
+.tij.ok { border-left-color: var(--verde); }
+.tij.info { border-left-color: var(--azul); }
+
+/* Janela por cima da tela (novo serviço, cliente, aparelho, acesso). */
+.janelaFundo {
+  position: fixed; inset: 0; z-index: 150;
+  background: #0007; display: flex; align-items: flex-start; justify-content: center;
+  padding: 18px; overflow: auto;
+}
+.janela {
+  position: relative; width: 100%; max-width: 540px; margin: auto;
+  background: var(--cartao); border-radius: 20px; box-shadow: 0 20px 60px #0008;
+  padding: 18px 16px 16px;
+}
+.janelaX { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; border-radius: 10px; color: var(--suave); font-size: 16px; }
+.janelaX:hover { background: var(--fundo); }
+.janela h2 { font-size: 20px; margin: 0 34px 4px 0; }
+.janela h3 { font-size: 15px; margin: 14px 0 6px; }
+.janela textarea { min-height: 76px; }
+.janela .bt.pri, .janela .bt.sec2 { padding: 13px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+select {
+  width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--linha);
+  background: var(--fundo); color: var(--texto); font: inherit; font-size: 16px;
+}
+select:focus { outline: none; border-color: var(--azul); box-shadow: 0 0 0 4px #0aa6cd26; background: var(--cartao); }
+.cbLinha { display: flex; align-items: center; gap: 9px; padding: 9px 2px; border-top: 1px solid var(--linha); font-size: 14px; }
+.cbLinha:first-child { border-top: 0; }
+.cbLinha input { width: auto; flex: none; margin: 0; padding: 0; }
+.cbLinha span { min-width: 0; }
+.cbLinha b { display: block; color: var(--grafite); }
+
+.itemOrc { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.itemOrc .desc { flex: 1; min-width: 0; }
+.itemOrc .num { width: 105px; flex: none; }
+.itemOrc .itemX { width: 40px; height: 40px; flex: none; border-radius: 10px; color: var(--vermelho); background: var(--vermelho-bg); }
+.total { text-align: right; font-weight: 700; color: var(--grafite); margin: 4px 0 12px; }
+.etapaBt { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.etapaBt .bt { margin: 0; padding: 12px; font-size: 14px; }
+
+.acesso { background: var(--azul-bg); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+.acesso b { color: var(--grafite); }
+.acesso .usuario { font-size: 18px; font-weight: 800; letter-spacing: .02em; }
+.acesso .senha { font-size: 22px; font-weight: 800; letter-spacing: .08em; }
+
+@media (max-width: 760px) {
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .quadro { grid-template-columns: repeat(5, 78vw); overflow-x: auto; padding-bottom: 10px; }
+  .busca { flex-wrap: wrap; }
+  .busca .bt { width: 100%; }
+}
+@media (max-width: 600px) {
+  .janelaFundo { padding: 8px; align-items: flex-end; }
+  .janela { border-radius: 18px; max-height: 92vh; overflow: auto; }
+  .grid2 { grid-template-columns: 1fr; }
+  .itemOrc .num { width: 92px; }
+}
+
+/* =====================================================================================
+   TÉCNICO (tarefa 05): cartão do serviço de agora, passos, checklist, fotos, assinatura
+   e a leitura do QR. Tudo pensado para o dedo: botões grandes e letras legíveis.
+   ===================================================================================== */
+
+/* Cartão grande do serviço de agora (o "Agora" do protótipo). */
+.cartaoAgora {
+  background: linear-gradient(135deg, var(--azul), var(--azul-esc));
+  color: #fff; border-radius: 20px; padding: 18px 18px 16px;
+  margin-bottom: 14px; box-shadow: 0 12px 30px #0aa6cd38;
+}
+.cartaoAgora small { display: block; font-size: 12px; font-weight: 600; opacity: .85; text-transform: uppercase; letter-spacing: .06em; }
+.cartaoAgora h2 { color: #fff; font-size: 22px; margin: 4px 0 2px; }
+.cartaoAgora p { color: #eafaff; font-size: 13.5px; margin: 0; }
+.cartaoAgora .bts { display: flex; gap: 10px; margin-top: 16px; }
+.cartaoAgora .bts .bt { margin: 0; padding: 12px; font-size: 15px; flex: 1; }
+.cartaoAgora .bt.ir { background: #ffffff2e; color: #fff; box-shadow: none; text-decoration: none; }
+.cartaoAgora .bt.pri { background: #fff; color: var(--azul-esc); box-shadow: none; flex: 1.5; }
+
+/* Rodapé da fila local. */
+.filaBar { display: flex; align-items: center; gap: 10px; }
+.filaBar .cresce b { font-size: 13.5px; }
+.filaBar .cresce span { font-size: 12px; }
+.filaIco { font-size: 20px; line-height: 1; flex: none; }
+.miniBt {
+  flex: none; padding: 8px 12px; border-radius: 10px;
+  background: var(--azul-bg); color: var(--azul-esc);
+  font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap;
+}
+.miniBt:hover { filter: brightness(.97); }
+html[data-tema="escuro"] .miniBt { color: var(--azul); }
+.filaRecado { display: flex; align-items: center; gap: 8px; }
+.filaRecado .miniBt { background: #fff5f5; }
+.filaStatus { text-align: center; font-size: 12.5px; color: var(--suave); margin-top: 14px; }
+.filaStatus .miniBt { margin-left: 6px; }
+
+/* Passos (Chegada ✓ · Checklist · …). */
+.passos { display: flex; gap: 6px; margin: 2px 2px 8px; }
+.passos span { flex: 1; height: 6px; border-radius: 99px; background: var(--linha); }
+.passos span.f { background: var(--verde); }
+.passos span.on { background: var(--azul); }
+.passoTxt { font-size: 12px; color: var(--suave); margin: 0 2px 12px; }
+.passoTxt b { color: var(--grafite); }
+
+/* "← Hoje" no alto do serviço. */
+.sTopo { text-align: right; margin: -8px 4px 2px; }
+.sTopo button { color: var(--suave); font-size: 13px; padding: 4px 6px; border-radius: 8px; }
+.sTopo button:hover { background: var(--azul-bg); color: var(--azul-esc); }
+
+/* Abas de aparelho (serviço com mais de um). */
+.abasAp { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 10px; padding-bottom: 2px; }
+.abasAp button {
+  flex: none; white-space: nowrap; padding: 8px 12px; border-radius: 99px;
+  background: var(--cartao); color: var(--suave); font-size: 12.5px; font-weight: 600;
+  box-shadow: var(--sombra); border: 1px solid var(--linha);
+}
+.abasAp button.on { background: var(--azul-bg); color: var(--azul-esc); border-color: transparent; }
+
+/* Checklist. */
+.ckGrupo {
+  font-size: 11.5px; font-weight: 700; color: var(--suave);
+  text-transform: uppercase; letter-spacing: .06em; margin: 16px 2px 4px;
+}
+.ckItem { padding: 12px 2px; border-top: 1px solid var(--linha); }
+.ckGrupo + .ckItem { border-top: 0; }
+.ckItem p { margin: 0 0 9px; font-size: 14px; color: var(--texto); }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.seg button {
+  padding: 11px 4px; border-radius: 10px; font-weight: 700; font-size: 13px;
+  background: var(--fundo); color: var(--suave); border: 1px solid var(--linha);
+}
+.seg button.s-ok { background: var(--verde-bg); color: var(--verde); border-color: transparent; }
+.seg button.s-nok { background: var(--vermelho-bg); color: var(--vermelho); border-color: transparent; }
+.seg button.s-na { background: var(--azul-bg); color: var(--azul-esc); border-color: transparent; }
+.med { display: flex; align-items: center; gap: 8px; }
+.med input { width: 150px; flex: none; }
+.med b { color: var(--suave); font-size: 14px; }
+.ckFoto { display: flex; align-items: center; gap: 10px; margin-top: 9px; flex-wrap: wrap; }
+.ckFoto img { width: 76px; height: 76px; object-fit: cover; border-radius: 10px; border: 1px solid var(--linha); }
+.avisoFoto { font-size: 12.5px; color: var(--vermelho); }
+.ckTxt { margin-top: 2px; }
+
+/* Fotos do serviço. */
+.fotosGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 8px; margin-top: 10px; }
+.fotosGrid figure { margin: 0; }
+.fotosGrid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; border: 1px solid var(--linha); }
+.fotosGrid figcaption { font-size: 10.5px; color: var(--suave); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Assinatura. */
+.assCanvasBox { background: #fff; border-radius: 14px; border: 1px dashed var(--linha); margin-top: 10px; overflow: hidden; }
+.assCanvasBox canvas { display: block; width: 100%; touch-action: none; cursor: crosshair; }
+.assinaturaImg { display: block; width: 100%; max-width: 420px; background: #fff; border-radius: 12px; border: 1px solid var(--linha); margin: 0 auto; }
+
+/* Campo de foto escondido (precisa ficar no body para o celular abrir a câmera). */
+.entradaFoto { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; }
+
+/* Leitor de QR do menu. */
+.videoBox {
+  position: relative; background: #000; border-radius: 16px; overflow: hidden;
+  aspect-ratio: 4 / 3; display: grid; place-items: center; margin-bottom: 10px;
+}
+.videoBox video { width: 100%; height: 100%; object-fit: cover; }
+.videoBox .mira {
+  position: absolute; width: 62%; max-width: 260px; aspect-ratio: 1;
+  border: 3px solid #fff; border-radius: 18px; box-shadow: 0 0 0 999px #0006;
+  pointer-events: none;
+}
+
+/* Documentos na janela do serviço (escritório). */
+.docsSrv { background: var(--fundo); box-shadow: none; padding: 4px 14px; }
+.docsSrv .linha + .linha { margin-top: 0; }
+
+@media (max-width: 600px) {
+  .cartaoAgora { border-radius: 16px; padding: 16px; }
+  .cartaoAgora h2 { font-size: 20px; }
+  .filaBar { align-items: flex-start; flex-wrap: wrap; }
+  .filaBar .miniBt { margin-left: 30px; }
+  .ckItem p { font-size: 13.5px; }
+}
+
+
+/* =====================================================================================
+   ÁREA DO CLIENTE (tarefa 06): resumo dos aparelhos, chamados com linha do tempo,
+   orçamentos para aprovar, documentos e o botão +.
+   ===================================================================================== */
+.icone {
+  width: 42px; height: 42px; flex: none; border-radius: 13px;
+  display: grid; place-items: center; font-size: 20px; line-height: 1;
+  background: var(--azul-bg); color: var(--azul-esc);
+}
+.icone.ok { background: var(--verde-bg); color: var(--verde); }
+.icone.atencao { background: var(--ambar-bg); color: var(--ambar); }
+.icone.ruim { background: var(--vermelho-bg); color: var(--vermelho); }
+.icone.info { background: var(--azul-bg); color: var(--azul-esc); }
+
+/* O cartão do resumo é um botão: leva para a lista de aparelhos. */
+.card.resumoAp { display: block; width: 100%; text-align: left; color: inherit; }
+.resumoAp .seta { color: var(--suave); font-size: 22px; line-height: 1; }
+
+/* Linha do tempo das etapas do serviço. */
+.tempo { display: flex; margin: 16px 0 2px; }
+.tempo .p {
+  flex: 1; position: relative; padding-top: 18px; text-align: center;
+  font-size: 10.5px; line-height: 1.15; color: var(--suave);
+}
+.tempo .p::before {
+  content: ''; position: absolute; top: 5px; left: -50%; width: 100%; height: 2px;
+  background: var(--linha);
+}
+.tempo .p:first-child::before { display: none; }
+.tempo .p i {
+  position: absolute; top: 0; left: 50%; margin-left: -6px;
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--cartao); border: 2px solid var(--linha);
+}
+.tempo .p.f::before, .tempo .p.a::before { background: var(--verde); }
+.tempo .p.f i { background: var(--verde); border-color: var(--verde); }
+.tempo .p.a i { background: var(--azul); border-color: var(--azul); box-shadow: 0 0 0 4px var(--azul-bg); }
+.tempo .p.a { color: var(--azul-esc); font-weight: 700; }
+html[data-tema="escuro"] .tempo .p.a { color: var(--azul); }
+
+.recado { margin: 10px 0 0; font-size: 13px; color: var(--suave); }
+
+/* Itens do orçamento (o cliente vê o que está aprovando). */
+.orcItens { margin-top: 12px; }
+.orcItem { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--linha); font-size: 14px; }
+.orcItem:first-child { border-top: 0; }
+.orcItem span { color: var(--texto); }
+.orcItem b { color: var(--grafite); white-space: nowrap; }
+
+/* Links das listas (relatórios e documentos) sem o azul de link. */
+a.listaBt { color: inherit; text-decoration: none; }
+.listaBt .icone { width: 36px; height: 36px; font-size: 17px; }
+
+/* O + para abrir chamado fica logo acima do menu. */
+.fab {
+  position: fixed; z-index: 30;
+  right: max(18px, calc(50% - 280px + 18px));
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  width: 56px; height: 56px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--azul); color: #fff;
+  font-size: 30px; font-weight: 400; line-height: 1;
+  box-shadow: 0 10px 24px #0aa6cd66;
+}
+.fab:active { transform: scale(.95); }
+
+@media (max-width: 600px) {
+  .fab { right: 18px; bottom: calc(82px + env(safe-area-inset-bottom)); }
+  .tempo .p { font-size: 9.5px; }
+}

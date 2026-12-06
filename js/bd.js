@@ -1,0 +1,509 @@
+/* =====================================================================================
+   bd.js — TODA conversa com o Supabase passa por aqui (login, sair, ler a pessoa logada).
+   As telas não chamam o Supabase direto: chamam BD.algumaCoisa().
+   Por quê: um lugar só para traduzir os erros para português.
+   Precisa da biblioteca supabase-js (carregada no index.html, versão fixa) e do config.js.
+   ===================================================================================== */
+const BD = (() => {
+  // O config.js desta entrega tem valores de exemplo. Enquanto não forem trocados, nem cria
+  // o cliente: assim a tela mostra "falta configurar" em vez de um erro estranho de rede.
+  const configurado = !/COLOQUE_AQUI/.test(String(CFG.SUPABASE_URL) + String(CFG.SUPABASE_CHAVE_PUBLICA));
+  const temLib = typeof supabase !== 'undefined';
+  let cli = null;
+
+  if (configurado && temLib) {
+    // O cliente guarda a sessão no navegador (localStorage) e renova o token sozinho.
+    cli = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_CHAVE_PUBLICA, {
+      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'ng-sessao' }
+    });
+  }
+
+  function precisa() {
+    if (!cli) throw new Error('A ligação com o banco ainda não está configurada.');
+  }
+
+  // "Fulano " → "fulano@ng-ar.invalid" (a conta técnica; a pessoa nunca vê isso).
+  function emailDe(login) {
+    return String(login || '').trim().toLowerCase() + CFG.DOMINIO_CONTA;
+  }
+
+  // Erros do Supabase/rede → mensagem em português para a pessoa.
+  function traduz(e) {
+    const m = String((e && (e.message || e.error_description || e.msg)) || e || '');
+    let txt = m;
+    if (/invalid login credentials/i.test(m)) txt = 'Usuário ou senha incorretos.';
+    else if (/rate limit|too many/i.test(m)) txt = 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.';
+    else if (/failed to fetch|networkerror|load failed/i.test(m)) txt = 'Sem conexão com o banco. Confira a internet e tente de novo.';
+    else if (/jwt expired|invalid jwt|session.*(missing|not found)/i.test(m)) txt = 'Sua sessão venceu. Entre de novo.';
+    const erro = new Error(txt);
+    erro.original = m;
+    erro.credenciais = /invalid login credentials/i.test(m);
+    // A fila do técnico usa isto: erro de internet fica guardado para tentar de novo;
+    // erro de regra (ex.: "não é seu") não adianta repetir.
+    erro.rede = /failed to fetch|networkerror|load failed|fetch failed|network request failed|err_internet|offline/i.test(m);
+    return erro;
+  }
+
+  // A linha de pessoas de quem está logado (nome, papel, cliente). A RLS deixa cada um ler a sua.
+  // Filtra por auth_id porque o escritório também pode ler as outras pessoas.
+  async function pessoa(uid) {
+    precisa();
+    if (!uid) throw new Error('Sua sessão não tem identificação. Entre de novo.');
+    const { data, error } = await cli.from('pessoas')
+      .select('id,usuario,nome,papel,cliente_id,trocar_senha')
+      .eq('auth_id', uid)
+      .maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Seu acesso ainda não está liberado. Fale com o escritório.');
+    return data;
+  }
+
+  // Login: confere a senha no Supabase Auth e depois busca a pessoa (o papel decide a tela).
+  async function entrar(login, senha) {
+    precisa();
+    const { data, error } = await cli.auth.signInWithPassword({ email: emailDe(login), password: senha });
+    if (error) throw traduz(error);
+    try {
+      return { usuario: await pessoa(data.user.id) };
+    } catch (e) {
+      // Senha certa, mas a pessoa está desativada ou sem cadastro: não deixa a sessão aberta à toa.
+      await sair();
+      throw e;
+    }
+  }
+
+  // Ao abrir a página: se já há sessão guardada no navegador, devolve o contexto; senão, null.
+  async function retomar() {
+    precisa();
+    const { data } = await cli.auth.getSession();
+    if (!data || !data.session) return null;
+    try {
+      return { usuario: await pessoa(data.session.user.id) };
+    } catch (e) {
+      await sair();
+      throw e;
+    }
+  }
+
+  // Sair só deste navegador (os outros aparelhos da pessoa continuam como estão).
+  async function sair() {
+    if (!cli) return;
+    try { await cli.auth.signOut({ scope: 'local' }); } catch (e) { /* sem internet: a sessão local é apagada assim mesmo */ }
+  }
+
+  // ---------- Página pública do QR (sem login) ----------
+  // Resumo do aparelho pelo código da etiqueta. Devolve null se o código não existe.
+  async function qrResumo(codigo) {
+    precisa();
+    const { data, error } = await cli.rpc('aparelho_qr', { codigo: String(codigo || '').trim() });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  // Abre o chamado pelo QR: o aparelho já vai identificado pelo código.
+  async function qrChamado(codigo, nome, telefone, descricao) {
+    precisa();
+    const { data, error } = await cli.rpc('abrir_chamado_qr', {
+      codigo: String(codigo || '').trim(),
+      nome: String(nome || '').trim(),
+      telefone: String(telefone || '').trim(),
+      descricao: String(descricao || '').trim()
+    });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  // ---------- Ficha do aparelho (depois do login) ----------
+  // A visão já traz a situação, a última e a próxima. A RLS decide o que cada um vê.
+  async function aparelhoPorCodigo(codigo) {
+    precisa();
+    const { data, error } = await cli.from('v_aparelho_situacao')
+      .select('id,codigo,cliente_id,cliente,tipo,local,intervalo_meses,ultima,proxima,situacao')
+      .eq('codigo', String(codigo || '').trim().toUpperCase())
+      .maybeSingle();
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  // Histórico do aparelho: os serviços em que ele aparece, do mais novo para o mais antigo.
+  async function servicosDoAparelho(aparelhoId) {
+    precisa();
+    const { data, error } = await cli.from('servicos')
+      .select('id,etapa,data,descricao,origem')
+      .contains('aparelhos', [aparelhoId])
+      .order('data', { ascending: false, nullsFirst: false });
+    if (error) throw traduz(error);
+    return data || [];
+  }
+
+  // Todos os aparelhos de um cliente (para imprimir as etiquetas de uma vez).
+  async function aparelhosDoCliente(clienteId) {
+    precisa();
+    const { data, error } = await cli.from('v_aparelho_situacao')
+      .select('id,codigo,tipo,local,situacao,proxima')
+      .eq('cliente_id', clienteId)
+      .order('codigo');
+    if (error) throw traduz(error);
+    return data || [];
+  }
+
+  // Dados da NG para o rodapé das etiquetas (nome e telefone).
+  async function empresa() {
+    precisa();
+    const { data, error } = await cli.from('empresa')
+      .select('nome,telefone,whatsapp')
+      .eq('id', 1)
+      .maybeSingle();
+    if (error) throw traduz(error);
+    return data || null;
+  }
+
+  // ---------- Clientes (escritório) ----------
+  // A lista é simples de propósito: o cadastro completo é a tarefa 04.
+  async function clientes() {
+    precisa();
+    const { data, error } = await cli.from('clientes')
+      .select('id,nome,telefone,plano')
+      .order('nome');
+    if (error) throw traduz(error);
+    return data || [];
+  }
+
+  async function cliente(id) {
+    precisa();
+    const { data, error } = await cli.from('clientes')
+      .select('id,nome,telefone,endereco,plano,valor_plano')
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  // ---------- Escritório: quadro de serviços ----------
+  // Uma leitura só para o quadro inteiro: serviços (menos os pagos), clientes, aparelhos
+  // (com a situação) e a equipe. Assim a tela não fica pedindo pedaço por pedaço.
+  async function quadroDados() {
+    precisa();
+    const [s, c, a, p, d] = await Promise.all([
+      cli.from('servicos')
+        .select('id,etapa,cliente_id,aparelhos,tecnico_id,data,descricao,itens,origem,contato_nome,contato_telefone,criado_em')
+        .neq('etapa', 'pago')
+        .order('criado_em', { ascending: true }),
+      cli.from('clientes').select('id,nome,telefone').order('nome'),
+      cli.from('v_aparelho_situacao')
+        .select('id,codigo,cliente_id,cliente,tipo,local,proxima,situacao')
+        .order('codigo'),
+      cli.from('pessoas').select('id,nome,papel').in('papel', ['escritorio', 'tecnico']).order('nome'),
+      // Relatório, fotos e assinatura que o técnico mandou (aparecem na janela do serviço).
+      cli.from('documentos').select('id,servico_id,tipo,nome,url,criado_em').order('criado_em')
+    ]);
+    const erro = s.error || c.error || a.error || p.error || d.error;
+    if (erro) throw traduz(erro);
+    return {
+      servicos: s.data || [],
+      clientes: c.data || [],
+      aparelhos: a.data || [],
+      equipe: p.data || [],
+      documentos: d.data || []
+    };
+  }
+
+  // Serviço novo entra sempre como 'pedido' (origem escritório). Data e técnico podem ir vazios.
+  async function servicoCriar(d) {
+    precisa();
+    const novo = {
+      etapa: 'pedido',
+      cliente_id: d.cliente_id,
+      aparelhos: d.aparelhos || [],
+      tecnico_id: d.tecnico_id || null,
+      data: d.data || null,
+      descricao: String(d.descricao || '').trim(),
+      itens: [],
+      origem: 'escritorio'
+    };
+    const { data, error } = await cli.from('servicos').insert(novo).select('id').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para criar o serviço. Confira se você está no escritório.');
+    return data;
+  }
+
+  // Grava só o que veio em "campos" (etapa, itens, data, técnico, descrição…).
+  // O banco devolve a linha alterada; se a RLS barrar, vem vazio e viramos erro em português.
+  async function servicoSalvar(id, campos) {
+    precisa();
+    const { data, error } = await cli.from('servicos')
+      .update(campos)
+      .eq('id', id)
+      .select('id')
+      .maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para salvar o serviço (ele pode ter sido apagado, ou você não tem acesso).');
+    return data;
+  }
+
+  // ---------- Escritório: clientes e aparelhos ----------
+  async function clienteSalvar(d) {
+    precisa();
+    const campos = {
+      nome: String(d.nome || '').trim(),
+      telefone: String(d.telefone || '').trim() || null,
+      endereco: String(d.endereco || '').trim() || null,
+      plano: d.plano || 'nenhum',
+      valor_plano: d.valor_plano === '' || d.valor_plano === null || d.valor_plano === undefined
+        ? null : Number(d.valor_plano)
+    };
+    const q = d.id
+      ? cli.from('clientes').update(campos).eq('id', d.id)
+      : cli.from('clientes').insert(campos);
+    const { data, error } = await q.select('id').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para salvar o cliente. Confira se você está no escritório.');
+    return data;
+  }
+
+  // Cadastra o aparelho; o código NG-0001 sai sozinho do banco.
+  async function aparelhoCriar(d) {
+    precisa();
+    const campos = {
+      cliente_id: d.cliente_id,
+      tipo: d.tipo,
+      marca: String(d.marca || '').trim() || null,
+      modelo: String(d.modelo || '').trim() || null,
+      btus: d.btus === '' || d.btus === null || d.btus === undefined ? null : Number(d.btus),
+      local: String(d.local || '').trim() || null,
+      intervalo_meses: Number(d.intervalo_meses) || 6
+    };
+    const { data, error } = await cli.from('aparelhos').insert(campos).select('id,codigo').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para salvar o aparelho.');
+    return data;
+  }
+
+  // Todos os aparelhos (tela Aparelhos do escritório), já com cliente e situação.
+  async function aparelhosTodos() {
+    precisa();
+    const { data, error } = await cli.from('v_aparelho_situacao')
+      .select('id,codigo,cliente_id,cliente,tipo,local,proxima,situacao')
+      .order('codigo');
+    if (error) throw traduz(error);
+    return data || [];
+  }
+
+  // ---------- Escritório: acesso do cliente ----------
+  // O cliente não usa e-mail: o "login" é o usuário e a conta técnica é usuario@ng-ar.invalid.
+  async function pessoaDoCliente(clienteId) {
+    precisa();
+    const { data, error } = await cli.from('pessoas')
+      .select('id,usuario,nome,ativo,auth_id,trocar_senha')
+      .eq('cliente_id', clienteId)
+      .order('criado_em')
+      .limit(1);
+    if (error) throw traduz(error);
+    return (data && data[0]) || null;
+  }
+
+  async function usuariosTomados() {
+    precisa();
+    const { data, error } = await cli.from('pessoas').select('usuario');
+    if (error) throw traduz(error);
+    return (data || []).map(r => r.usuario);
+  }
+
+  async function pessoaCriarCliente(d) {
+    precisa();
+    const { data, error } = await cli.from('pessoas')
+      .insert({ usuario: d.usuario, nome: d.nome, papel: 'cliente', cliente_id: d.cliente_id })
+      .select('id,usuario,auth_id')
+      .maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para criar o acesso. Confira se você está no escritório.');
+    return data;
+  }
+
+  // ---------- Cliente: a área dele (tarefa 06) ----------
+  // Uma leitura só para a tela inicial: dados do cliente, aparelhos, serviços e documentos.
+  // A RLS do banco é quem garante que vem só o que é desta pessoa.
+  async function clienteArea(clienteId) {
+    precisa();
+    if (!clienteId) throw new Error('Seu acesso ainda não está ligado a um cliente. Fale com o escritório.');
+    const [c, a, s, d] = await Promise.all([
+      cli.from('clientes')
+        .select('id,nome,telefone,endereco,plano')
+        .eq('id', clienteId)
+        .maybeSingle(),
+      cli.from('v_aparelho_situacao')
+        .select('id,codigo,cliente_id,cliente,tipo,local,intervalo_meses,ultima,proxima,situacao')
+        .eq('cliente_id', clienteId)
+        .order('codigo'),
+      cli.from('servicos')
+        .select('id,etapa,cliente_id,aparelhos,data,descricao,itens,origem,criado_em')
+        .eq('cliente_id', clienteId)
+        .order('criado_em', { ascending: false }),
+      // A regra do banco já limita o cliente aos PDFs dos serviços dele.
+      cli.from('documentos')
+        .select('id,servico_id,tipo,nome,url,criado_em')
+        .order('criado_em', { ascending: false })
+    ]);
+    const erro = c.error || a.error || s.error || d.error;
+    if (erro) throw traduz(erro);
+    return {
+      cliente: c.data || null,
+      aparelhos: a.data || [],
+      servicos: s.data || [],
+      documentos: d.data || []
+    };
+  }
+
+  // Aprovar o orçamento com um toque: a função do banco muda a etapa e tira a data.
+  async function servicoAprovar(servicoId) {
+    precisa();
+    const { data, error } = await cli.rpc('orcamento_aprovar', { servico_id: servicoId });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  // O cliente abre um chamado: entra como Pedido, origem cliente, com o aparelho escolhido.
+  async function clienteChamadoCriar(d) {
+    precisa();
+    const novo = {
+      etapa: 'pedido',
+      cliente_id: d.cliente_id,
+      aparelhos: d.aparelho_id ? [d.aparelho_id] : [],
+      descricao: String(d.descricao || '').trim(),
+      itens: [],
+      origem: 'cliente'
+    };
+    const { data, error } = await cli.from('servicos').insert(novo).select('id').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para abrir o chamado. Confira se o aparelho é seu e tente de novo.');
+    return data;
+  }
+
+  // ---------- Técnico: a agenda do dia e o serviço aberto ----------
+  // As regras de quem vê o quê ficam no banco (RLS): aqui já vem só o que é da pessoa.
+  async function agendaTecnico(tecnicoId) {
+    precisa();
+    const { data: servicos, error } = await cli.from('servicos')
+      .select('id,etapa,cliente_id,aparelhos,tecnico_id,data,descricao,itens,origem,criado_em')
+      .eq('tecnico_id', tecnicoId)
+      .in('etapa', ['agendado', 'em_campo'])
+      .order('data', { ascending: true, nullsFirst: false })
+      .order('criado_em', { ascending: true });
+    if (error) throw traduz(error);
+
+    const lista = servicos || [];
+    const clientesIds = Array.from(new Set(lista.map(s => s.cliente_id)));
+    const aparelhosIds = Array.from(new Set([].concat.apply([], lista.map(s => s.aparelhos || []))));
+
+    // Uma leitura para os clientes e outra para os aparelhos do dia (poucos registros).
+    const [c, a] = await Promise.all([
+      clientesIds.length
+        ? cli.from('clientes').select('id,nome,telefone,endereco,plano').in('id', clientesIds)
+        : Promise.resolve({ data: [] }),
+      aparelhosIds.length
+        ? cli.from('aparelhos').select('id,codigo,tipo,local,cliente_id').in('id', aparelhosIds)
+        : Promise.resolve({ data: [] })
+    ]);
+    const erro = c.error || a.error;
+    if (erro) throw traduz(erro);
+
+    return { servicos: lista, clientes: c.data || [], aparelhos: a.data || [] };
+  }
+
+  // Tudo o que a tela do serviço precisa, numa leitura só (função do 07-tecnico.sql).
+  async function tecnicoServico(servicoId) {
+    precisa();
+    const { data, error } = await cli.rpc('tecnico_servico', { p_servico: servicoId });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  async function tecnicoComecar(servicoId) {
+    precisa();
+    const { data, error } = await cli.rpc('tecnico_comecar', { p_servico: servicoId });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  async function tecnicoConcluir(servicoId) {
+    precisa();
+    const { data, error } = await cli.rpc('tecnico_concluir', { p_servico: servicoId });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  // Grava (ou troca) um item do checklist. O banco confere serviço, aparelho, item e a foto do "Não OK".
+  async function tecnicoResponder(d) {
+    precisa();
+    const { data, error } = await cli.rpc('tecnico_responder', {
+      p_servico: d.servico_id,
+      p_aparelho: d.aparelho_id || null,
+      p_item: d.item_id,
+      p_resposta: d.resposta || null,
+      p_numero: d.numero === '' || d.numero === null || d.numero === undefined ? null : Number(d.numero),
+      p_texto: d.texto || null,
+      p_foto: d.foto_url || null
+    });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  // Foto ou assinatura: o ajudante guarda no Drive e escreve o link em documentos.
+  // O arquivo vai como data URL ("data:image/jpeg;base64,...").
+  async function arquivoSalvar(servicoId, tipo, nome, arquivo) {
+    const r = await ajudante('arquivoSalvar', {
+      servico_id: servicoId, tipo: tipo, nome: nome || 'arquivo', arquivo: arquivo
+    });
+    if (!r || !r.url) throw new Error('O ajudante não devolveu o link do arquivo.');
+    return r;
+  }
+
+  // Depois de concluir: o ajudante monta o PDF do relatório e grava em documentos.
+  async function relatorioGerar(servicoId) {
+    return await ajudante('relatorioGerar', { servico_id: servicoId });
+  }
+
+  // ---------- Ajudante (Apps Script) ----------
+  // Ligado só quando o Irving preencher o AJUDANTE_URL (tarefa 07).
+  const ajudanteLigado = !/COLOQUE_AQUI/.test(String(CFG.AJUDANTE_URL));
+  async function ajudante(acao, dados) {
+    if (!ajudanteLigado) {
+      const e = new Error('O ajudante ainda não está ligado (tarefa 07).');
+      e.semAjudante = true;   // a fila guarda o arquivo para quando ele existir
+      throw e;
+    }
+    const { data } = await cli.auth.getSession();
+    const corpo = Object.assign({}, dados || {}, {
+      acao: acao,
+      token: data && data.session ? data.session.access_token : ''
+    });
+    let r;
+    try {
+      // text/plain evita a "pergunta prévia" do navegador (CORS), que o Apps Script não responde.
+      r = await fetch(CFG.AJUDANTE_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(corpo)
+      });
+    } catch (e) {
+      const err = new Error('O Google não respondeu agora. Tente de novo em alguns minutos.');
+      err.rede = true;   // sem internet: a fila tenta de novo depois
+      throw err;
+    }
+    let j;
+    try { j = await r.json(); } catch (e) { throw new Error('Resposta estranha do ajudante. Tente de novo.'); }
+    if (!j || j.ok !== true) throw new Error((j && j.erro) || 'O ajudante recusou o pedido.');
+    return j.dados;
+  }
+
+  return {
+    cli, configurado, temLib, ajudanteLigado, emailDe, traduz, entrar, retomar, sair,
+    qrResumo, qrChamado, aparelhoPorCodigo, servicosDoAparelho, aparelhosDoCliente, empresa,
+    clientes, cliente, quadroDados, servicoCriar, servicoSalvar,
+    clienteSalvar, aparelhoCriar, aparelhosTodos,
+    pessoaDoCliente, usuariosTomados, pessoaCriarCliente,
+    clienteArea, servicoAprovar, clienteChamadoCriar,
+    agendaTecnico, tecnicoServico, tecnicoComecar, tecnicoConcluir, tecnicoResponder,
+    arquivoSalvar, relatorioGerar, ajudante
+  };
+})();
