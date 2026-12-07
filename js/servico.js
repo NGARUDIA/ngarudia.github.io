@@ -1,22 +1,28 @@
 /* =====================================================================================
    servico.js — o serviço do técnico, passo a passo (tela 4 do protótipo):
-     Chegada → Checklist → Fotos → Assinatura → Concluir.
+     Chegada (foto de início obrigatória) → Checklist → Fotos do fim → Assinatura → Concluir.
+   • A foto de início vem primeiro (pedido do Irving): sem ela não vai para o checklist.
+     Ela fica guardada como "antes" (nome "antes.jpg" em documentos) e aparece no relatório.
    • O checklist vem do modelo do tipo de cada aparelho (OK / Não OK / N.A., medições com unidade).
    • "Não OK" pede foto na hora.
    • Fotos e assinatura vão para o Drive pelo ajudante; o link fica em documentos.
-   • Concluir muda a etapa para 'concluido' e pede o relatório ao ajudante.
+   • O botão "Ligar etiqueta" lê um QR livre da cartela e liga ao aparelho deste serviço.
+   • Concluir muda a etapa para 'concluido'. O relatório é montado na própria tela (botão
+     "Relatório"), com o checklist, as fotos e a assinatura.
    • Sem sinal, tudo entra na fila local (js/fila.js) e vai sozinho quando o sinal voltar.
-   A tela só chama BD e Fila; as regras de quem pode o quê ficam no banco (07-tecnico.sql).
+   A tela só chama BD, Fila, Camera e Etiquetas; as regras de quem pode o quê ficam no banco.
    ===================================================================================== */
 const Servico = (() => {
   const esc = App.esc;
   const PASSOS = [
     { id: 'chegada', nome: 'Chegada' },
     { id: 'checklist', nome: 'Checklist' },
-    { id: 'fotos', nome: 'Fotos' },
+    { id: 'fotos', nome: 'Fotos do fim' },
     { id: 'assinatura', nome: 'Assinatura' },
     { id: 'concluir', nome: 'Concluir' }
   ];
+  // O nome do arquivo é a marca da foto "antes": é um campo que documentos já tem.
+  const FOTO_ANTES = 'antes.jpg';
 
   let el = null, ctx = null, id = null;
   let dados = null;              // o que tecnico_servico() devolveu
@@ -35,6 +41,12 @@ const Servico = (() => {
   function numeroTexto(v) {
     const n = Number(v);
     return isFinite(n) && v !== null && v !== '' ? String(n).replace('.', ',') : '';
+  }
+
+  // A roleta é para temperatura. Outras unidades (bar, A, V…) continuam no campo de digitar.
+  function ehTemperatura(u) {
+    const t = String(u || '').trim().toLowerCase().replace(/\s+/g, '');
+    return t === '°c' || t === 'ºc' || t === 'c' || t === '°' || t === 'º';
   }
 
   function aparelhoAtual() {
@@ -85,6 +97,22 @@ const Servico = (() => {
     window.scrollTo(0, 0);
   }
 
+  // ---------- foto de início (antes do serviço) ----------
+  function ehAntes(nome) { return /^antes\b/i.test(String(nome || '')); }
+
+  // A foto de início já existe? Serve a que está no banco, a que já foi enviada
+  // (links guardados no celular) ou a que ainda está na fila (sem sinal).
+  function fotoInicio() {
+    const doc = ((dados && dados.documentos) || []).find(d => d.tipo === 'foto' && ehAntes(d.nome));
+    if (doc && doc.url) return doc.url;
+    const enviada = Fila.enviados(id).find(d => d.tipo === 'foto' && ehAntes(d.nome));
+    if (enviada && enviada.url) return enviada.url;
+    const naFila = Fila.doServico(id).find(x => x.tipo === 'foto' && x.dados && x.dados.antes);
+    return naFila && naFila.dados && naFila.dados.arquivo ? naFila.dados.arquivo : '';
+  }
+
+  function temFotoInicio() { return !!fotoInicio(); }
+
   // ---------- fotos ----------
   // Diminui a foto no próprio celular (1024 px, JPEG 70%). Sem isso, uma foto de 4 MB
   // não cabe no armazenamento do aparelho nem sobe rápido no 3G.
@@ -126,7 +154,8 @@ const Servico = (() => {
       inp.id = nome;
       inp.className = 'entradaFoto';
       document.body.appendChild(inp);
-      inp.addEventListener('change', qual === 'item' ? fotoDoItem : fotoGeral);
+      inp.addEventListener('change',
+        qual === 'item' ? fotoDoItem : qual === 'antes' ? fotoDaChegada : fotoGeral);
     }
     return inp;
   }
@@ -155,6 +184,23 @@ const Servico = (() => {
         texto: r.texto || null,
         foto: { nome: f.nome, base64: f.base64 }
       }, chave(ap, it));
+      aviso = '';
+    } catch (e) {
+      aviso = e.message || 'Não deu para usar a foto.';
+    }
+    desenhar();
+  }
+
+  // Foto de início: é a primeira coisa do serviço. Fica na fila como as outras (funciona
+  // sem sinal) e leva a marcação "antes" para o relatório.
+  async function fotoDaChegada() {
+    const inp = campoFoto('antes');
+    const file = inp.files && inp.files[0];
+    inp.value = '';
+    if (!file) return;
+    try {
+      const f = await prepararFoto(file);
+      Fila.add('foto', id, { nome: FOTO_ANTES, arquivo: f.base64, antes: true }, 'foto_antes');
       aviso = '';
     } catch (e) {
       aviso = e.message || 'Não deu para usar a foto.';
@@ -200,8 +246,8 @@ const Servico = (() => {
     const aj = r.ajudante || 0;
     const recado = r.recados && r.recados.length ? r.recados[r.recados.length - 1].texto : '';
     const linha = !n
-      ? '<div class="filaStatus">✔️ Tudo enviado' + (r.sinal ? '' : ' · sem sinal') + '</div>'
-      : '<div class="filaStatus">📥 ' + n + ' envio' + (n > 1 ? 's' : '') + ' guardado' + (n > 1 ? 's' : '') +
+      ? '<div class="filaStatus">' + Icone.svg('ok') + ' Tudo enviado' + (r.sinal ? '' : ' · sem sinal') + '</div>'
+      : '<div class="filaStatus">' + Icone.svg('enviar') + ' ' + n + ' envio' + (n > 1 ? 's' : '') + ' guardado' + (n > 1 ? 's' : '') +
         (aj ? ' · ' + aj + ' esperando o ajudante' : '') +
         ' <button type="button" class="miniBt" id="sEnviar">Enviar agora</button></div>';
     return '<div id="sFilaStatus">' + linha +
@@ -217,12 +263,13 @@ const Servico = (() => {
     const emCampo = dados.servico.etapa === 'em_campo' || Fila.doServico(id).some(a => a.tipo === 'comecar');
     const podeComecar = dados.servico.etapa === 'agendado' || dados.servico.etapa === 'em_campo';
     const endereco = String(cli.endereco || '').trim();
+    const foto = fotoInicio();
     return '<div class="card">' +
-      '<div class="linha"><span class="filaIco" aria-hidden="true">🏠</span>' +
+      '<div class="linha"><span class="filaIco" aria-hidden="true">' + Icone.svg('casa') + '</span>' +
         '<div class="cresce"><b>' + esc(cli.nome || 'Cliente') + '</b>' +
         '<span>' + esc(endereco || 'Sem endereço cadastrado') + '</span></div></div>' +
       (cli.telefone
-        ? '<div class="linha"><span class="filaIco" aria-hidden="true">📞</span>' +
+        ? '<div class="linha"><span class="filaIco" aria-hidden="true">' + Icone.svg('telefone') + '</span>' +
           '<div class="cresce"><b><a href="tel:' + esc(String(cli.telefone).replace(/\D/g, '')) + '">' + esc(cli.telefone) + '</a></b>' +
           '<span>Ligar para o cliente</span></div></div>'
         : '') +
@@ -233,13 +280,27 @@ const Servico = (() => {
         : '<p class="dica">Serviço sem aparelho: o checklist não aparece.</p>') +
       (dados.servico.descricao ? '<div class="rot">O que fazer</div><p>' + esc(dados.servico.descricao) + '</p>' : '') +
     '</div>' +
+    '<div class="card">' +
+      '<div class="rot" style="margin-top:0">Foto de início · antes do serviço</div>' +
+      (foto
+        ? '<figure class="fotoAntes"><img src="' + esc(foto) + '" alt="Foto do aparelho antes do serviço">' +
+          '<figcaption>Antes do serviço</figcaption></figure>'
+        : '<p class="dica" style="margin-top:0">Tire a foto de como o aparelho estava antes de começar.</p>') +
+      '<button type="button" class="bt sec2" id="sFotoAntes">' + Icone.svg('camera') + ' ' +
+        (foto ? 'Trocar a foto de início' : 'Tirar a foto de início') + '</button>' +
+    '</div>' +
     (endereco
       ? '<a class="bt sec2" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(endereco) +
-        '" target="_blank" rel="noopener">📍 Abrir no mapa</a>'
+        '" target="_blank" rel="noopener">' + Icone.svg('mapa') + ' Abrir no mapa</a>'
+      : '') +
+    (podeComecar
+      ? '<button type="button" class="bt sec2" id="sLerEtiqueta">' + Icone.svg('etiqueta') + ' Ligar etiqueta (ler QR)</button>'
       : '') +
     (!podeComecar
       ? '<p class="dica centro">Este serviço ainda não está agendado. Fale com o escritório.</p>'
-      : (emCampo ? '' : '<p class="dica centro">Toque em "Cheguei" para avisar o escritório que você chegou. O serviço vai para Em campo.</p>'));
+      : (foto
+          ? (emCampo ? '' : '<p class="dica centro">Toque em "Cheguei" para avisar o escritório que você chegou. O serviço vai para Em campo.</p>')
+          : '<div class="msg info" role="status">Tire a foto de como o aparelho estava antes de começar.</div>'));
   }
 
   // ---------- passo 2: checklist ----------
@@ -248,7 +309,7 @@ const Servico = (() => {
     return '<div class="ckFoto">' +
       (src ? '<img src="' + esc(src) + '" alt="Foto do item">' : '') +
       '<button type="button" class="miniBt" data-foto="' + esc(ap.id + '|' + it.id) + '">' +
-        (src ? 'Trocar a foto' : '📷 Tirar a foto') + '</button>' +
+        (src ? 'Trocar a foto' : Icone.svg('camera') + ' Tirar a foto') + '</button>' +
       (src ? '' : '<span class="avisoFoto">Não OK precisa de foto.</span>') +
     '</div>';
   }
@@ -273,8 +334,14 @@ const Servico = (() => {
       '</div>';
       if (resp === 'nok') html += fotoHTML(ap, it, r);
     } else if (it.tipo_resposta === 'numero') {
-      html += '<div class="med"><input class="ckNum" data-num="' + esc(ap.id + '|' + it.id) + '" inputmode="decimal" ' +
-        'placeholder="0,0" value="' + esc(numeroTexto(r.numero)) + '"><b>' + esc(it.unidade || '') + '</b></div>';
+      if (ehTemperatura(it.unidade)) {
+        // Temperatura: toca no campo e abre a roleta (funciona com o dedo e sem sinal).
+        html += '<div class="med"><button type="button" class="ckNum ckRoleta" data-num="' + esc(ap.id + '|' + it.id) + '" data-roleta="1">' +
+          (numeroTexto(r.numero) || '<span class="fraco">0,0</span>') + '</button><b>' + esc(it.unidade || '') + '</b></div>';
+      } else {
+        html += '<div class="med"><input class="ckNum" data-num="' + esc(ap.id + '|' + it.id) + '" inputmode="decimal" ' +
+          'placeholder="0,0" value="' + esc(numeroTexto(r.numero)) + '"><b>' + esc(it.unidade || '') + '</b></div>';
+      }
     } else if (it.tipo_resposta === 'texto') {
       html += '<input class="ckTxt" data-txt="' + esc(ap.id + '|' + it.id) + '" placeholder="Escreva aqui" value="' + esc(r.texto) + '">';
     } else {
@@ -287,7 +354,7 @@ const Servico = (() => {
   function corpoChecklist() {
     const aps = dados.aparelhos || [];
     if (!aps.length) {
-      return '<div class="card vazio"><div class="ico" aria-hidden="true">✅</div>' +
+      return '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('ok') + '</div>' +
         '<h2>Sem checklist</h2><p>Este serviço não tem aparelho cadastrado. Vá para as fotos.</p></div>';
     }
     if (apAtual >= aps.length) apAtual = 0;
@@ -316,15 +383,15 @@ const Servico = (() => {
   function fotosTodas() {
     const lista = [];
     const vistos = {};
-    function poe(tipo, url, nome) {
+    function poe(tipo, url, nome, antes) {
       if (!url || vistos[url]) return;
       vistos[url] = 1;
-      lista.push({ tipo: tipo, url: url, nome: nome });
+      lista.push({ tipo: tipo, url: url, nome: nome, antes: !!antes || ehAntes(nome) });
     }
     (dados.documentos || []).forEach(d => { if (d.tipo === 'foto') poe('foto', d.url, d.nome); });
     Fila.enviados(id).forEach(d => { if (d.tipo === 'foto') poe('foto', d.url, d.nome); });
     Fila.doServico(id).forEach(q => {
-      if (q.tipo === 'foto' && q.dados.arquivo) poe('foto', q.dados.arquivo, q.dados.nome);
+      if (q.tipo === 'foto' && q.dados.arquivo) poe('foto', q.dados.arquivo, q.dados.nome, q.dados.antes);
     });
     return lista;
   }
@@ -332,16 +399,16 @@ const Servico = (() => {
   function corpoFotos() {
     const fotos = fotosTodas();
     return '<div class="card">' +
-      '<p class="dica" style="margin-top:0">Tire fotos do serviço (antes e depois, placa do aparelho, o que precisar). ' +
-      'Elas vão para o Drive quando houver sinal.</p>' +
+      '<p class="dica" style="margin-top:0">Tire as fotos do fim do serviço: como ficou, a placa do aparelho, o que precisar. ' +
+      'A foto de início já está guardada como "Antes do serviço". Elas vão para o Drive quando houver sinal.</p>' +
       (fotos.length
         ? '<div class="fotosGrid">' + fotos.map((f, i) =>
             '<figure><img src="' + esc(f.url) + '" alt="Foto ' + (i + 1) + '">' +
-            '<figcaption>' + esc(f.nome || 'Foto ' + (i + 1)) + '</figcaption></figure>').join('') + '</div>'
-        : '<div class="vazio" style="padding:26px 8px"><div class="ico" aria-hidden="true">📷</div>' +
+            '<figcaption>' + esc(f.antes ? 'Antes do serviço' : (f.nome || 'Foto ' + (i + 1))) + '</figcaption></figure>').join('') + '</div>'
+        : '<div class="vazio" style="padding:26px 8px"><div class="vazioIco" aria-hidden="true">' + Icone.svg('foto') + '</div>' +
           '<p>Nenhuma foto ainda. A foto ajuda o cliente a entender o serviço.</p></div>') +
     '</div>' +
-    '<button type="button" class="bt sec2" id="sTirarFoto">📷 Tirar foto</button>';
+    '<button type="button" class="bt sec2" id="sTirarFoto">' + Icone.svg('camera') + ' Tirar foto</button>';
   }
 
   // ---------- passo 4: assinatura ----------
@@ -392,19 +459,22 @@ const Servico = (() => {
       '<div class="linha"><div class="cresce"><b>Assinatura</b><span>' + (temAssinatura() ? 'assinada' : 'falta') + '</span></div>' +
         '<span class="selo ' + (temAssinatura() ? 'ok' : 'atencao') + '">' + (temAssinatura() ? 'OK' : 'Falta') + '</span></div>' +
     '</div>' +
-    '<div class="card"><p class="dica" style="margin:0">Ao concluir, o serviço vai para <b>Concluído</b> e o ajudante gera o relatório em PDF. ' +
-    'Fotos, assinatura e relatório aparecem no serviço do escritório (Documentos).</p></div>';
+    '<div class="card"><p class="dica" style="margin:0">Ao concluir, o serviço vai para <b>Concluído</b>. ' +
+    'Fotos e assinatura aparecem no serviço do escritório (Documentos). O relatório é montado na hora ' +
+    'pelo botão "Relatório", na tela de serviço concluído.</p></div>';
   }
 
   // ---------- passo final ----------
   function corpoFeito() {
     const cli = dados.cliente || {};
     return '<div class="card centro">' +
-      '<div class="qrCheck" aria-hidden="true">✅</div>' +
+      '<div class="qrCheck" aria-hidden="true">' + Icone.svg('ok') + '</div>' +
       '<h2>Serviço concluído</h2>' +
       '<p class="dica">' + esc(cli.nome || 'Cliente') + ' · ' + esc(dados.servico.descricao || 'serviço') + '</p>' +
-      '<p class="dica">O relatório é gerado pelo ajudante e aparece para o escritório na janela do serviço.</p>' +
-    '</div>';
+      '<p class="dica">O relatório é montado aqui na tela, com o checklist, as fotos e a assinatura. ' +
+        'Depois é só imprimir ou salvar como PDF.</p>' +
+    '</div>' +
+    '<button type="button" class="bt pri" id="sRelatorio">' + Icone.svg('documento') + ' Relatório (imprimir ou salvar em PDF)</button>';
   }
 
   // ---------- rodapé ----------
@@ -415,8 +485,11 @@ const Servico = (() => {
     if (passo === 'chegada') {
       const emCampo = dados.servico.etapa === 'em_campo' || Fila.doServico(id).some(a => a.tipo === 'comecar');
       const podeComecar = dados.servico.etapa === 'agendado' || dados.servico.etapa === 'em_campo';
+      // Sem a foto de início, o botão de ir para o checklist fica travado.
+      const podeIr = podeComecar && temFotoInicio();
       return (podeComecar
-          ? '<button type="button" class="bt pri" id="sComecar">' + (emCampo ? '▶ Ir para o checklist' : '✅ Cheguei · começar') + '</button>'
+          ? '<button type="button" class="bt pri" id="sComecar"' + (podeIr ? '' : ' disabled') + '>' +
+            (emCampo ? Icone.svg('play') + ' Ir para o checklist' : Icone.svg('check') + ' Cheguei · começar') + '</button>'
           : '') +
         '<button type="button" class="bt sec2" id="sVoltarHoje">Voltar para Hoje</button>';
     }
@@ -432,7 +505,7 @@ const Servico = (() => {
       return '<button type="button" class="bt pri" id="sProximo">Próximo: concluir →</button>' +
         '<button type="button" class="bt sec2" id="sVoltar">Voltar</button>';
     }
-    return '<button type="button" class="bt pri" id="sConcluir">✅ Concluir serviço</button>' +
+    return '<button type="button" class="bt pri" id="sConcluir">' + Icone.svg('check') + ' Concluir serviço</button>' +
       '<button type="button" class="bt sec2" id="sVoltar">Voltar</button>';
   }
 
@@ -472,7 +545,7 @@ const Servico = (() => {
 
     el.innerHTML =
       App.cabecalho(cli.nome || 'Cliente', sub) +
-      '<div class="sTopo"><button type="button" id="sHoje">← Hoje</button></div>' +
+      '<div class="sTopo"><button type="button" id="sHoje">' + Icone.svg('setaEsq') + ' Hoje</button></div>' +
       (veioDoCache ? '<div class="msg info">Sem sinal: mostrando o que ficou guardado neste celular.</div>' : '') +
       (passo !== 'feito' ? barraPassos() : '') +
       corpo +
@@ -494,9 +567,16 @@ const Servico = (() => {
     on('#sVoltarHoje', 'click', () => App.ir('hoje'));
 
     // Chegada
+    on('#sFotoAntes', 'click', () => { campoFoto('antes').value = ''; campoFoto('antes').click(); });
+    on('#sLerEtiqueta', 'click', lerEtiqueta);
     on('#sComecar', 'click', () => {
       if (dados.servico.etapa !== 'agendado' && dados.servico.etapa !== 'em_campo') {
         aviso = 'Este serviço ainda não está agendado. Fale com o escritório.';
+        desenhar();
+        return;
+      }
+      if (!temFotoInicio()) {
+        aviso = 'Tire a foto de como o aparelho estava antes de começar.';
         desenhar();
         return;
       }
@@ -521,9 +601,13 @@ const Servico = (() => {
       campoFoto('item').click();
     }));
     el.querySelectorAll('.ckNum').forEach(inp => {
+      if (inp.dataset.roleta) return;   // campo da temperatura: quem manda é a roleta
       inp.addEventListener('input', () => { const r = respostas[inp.dataset.num]; if (r) r.numero = inp.value; });
       inp.addEventListener('change', () => gravarNumero(inp.dataset.num, inp.value));
     });
+    // Toque no campo de temperatura abre a roleta (o "Outra" aceita decimal e fora da faixa).
+    el.querySelectorAll('[data-roleta]').forEach(b =>
+      b.addEventListener('click', () => abrirRoletaNumero(b.dataset.num)));
     el.querySelectorAll('.ckTxt').forEach(inp => {
       inp.addEventListener('input', () => { const r = respostas[inp.dataset.txt]; if (r) r.texto = inp.value; });
       inp.addEventListener('change', () => gravarTexto(inp.dataset.txt, inp.value));
@@ -544,6 +628,30 @@ const Servico = (() => {
       if (i > 0) vai(PASSOS[i - 1].id);
     });
     on('#sConcluir', 'click', concluir);
+    on('#sRelatorio', 'click', async () => {
+      const b = el.querySelector('#sRelatorio');
+      if (!b) return;
+      const texto = b.textContent;
+      b.disabled = true;
+      b.textContent = 'Montando o relatório…';
+      try {
+        b.disabled = true;
+        b.textContent = 'Enviando o que falta…';
+        await Fila.enviar();
+        const pend = Fila.doServico(id);
+        if (pend.length) {
+          throw new Error('Ainda há ' + pend.length + ' envio(s) guardado(s) neste celular. ' +
+            'Conecte-se à internet e toque em "Enviar agora" antes de gerar o relatório.');
+        }
+        b.textContent = 'Montando o relatório…';
+        await Docs.ver('relatorio', id);
+      } catch (e) {
+        aviso = e.message || 'Não deu para montar o relatório.';
+        desenhar();
+        return;
+      }
+      if (document.contains(b)) { b.disabled = false; b.textContent = texto; }
+    });
     on('#sEnviar', 'click', () => Fila.enviar());
     on('#sRecadoOk', 'click', () => Fila.limparRecados());
 
@@ -574,6 +682,32 @@ const Servico = (() => {
     Fila.add('resposta', id, {
       aparelho_id: ap.id, item_id: it.id, resposta: v,
       numero: numeroOuNull(r.numero), texto: r.texto || null
+    }, k);
+    aviso = '';
+    desenhar();
+  }
+
+  // Roleta de temperatura: o valor escolhido entra na fila como qualquer outra resposta
+  // (assim funciona sem sinal e sobe sozinho quando o sinal volta).
+  async function abrirRoletaNumero(k) {
+    const par = k.split('|');
+    const ap = (dados.aparelhos || []).find(a => String(a.id) === par[0]);
+    const it = ap && (ap.itens || []).find(i => String(i.id) === par[1]);
+    const r = respostas[k];
+    if (!ap || !it || !r) return;
+    const v = await App.roleta({
+      min: -5, max: 50, passo: 1,
+      valor: r.numero,
+      unidade: it.unidade || '°C',
+      titulo: 'Temperatura'
+    });
+    if (v === null || v === undefined) return;
+    const n = Number(v);
+    if (!isFinite(n)) return;
+    r.numero = n;
+    Fila.add('resposta', id, {
+      aparelho_id: ap.id, item_id: Number(par[1]), resposta: null,
+      numero: n, texto: r.texto || null
     }, k);
     aviso = '';
     desenhar();
@@ -682,8 +816,35 @@ const Servico = (() => {
     vai('concluir');
   }
 
+  // ---------- etiqueta livre (cartela) no serviço ----------
+  // Lê o QR: se estiver livre, o técnico escolhe o aparelho do cliente do serviço;
+  // se já estiver ligado, abre a ficha, como hoje.
+  function lerEtiqueta() {
+    Camera.abrir({
+      aoLer: async codigo => {
+        let r = null;
+        try { r = await BD.qrResumo(codigo); }
+        catch (e) { aviso = e.message || 'Não deu para consultar a etiqueta.'; desenhar(); return; }
+        if (!r) { aviso = 'Etiqueta ' + codigo + ' não encontrada.'; desenhar(); return; }
+        if (!r.livre) { App.ir('aparelho', { codigo: codigo }); return; }
+        Etiquetas.ligar(codigo, {
+          clienteId: dados.cliente.id,
+          aparelhos: dados.aparelhos || []
+        });
+      }
+    });
+  }
+
   // ---------- concluir ----------
   function concluir() {
+    if (!temFotoInicio()) {
+      passo = 'chegada';
+      aviso = 'Tire a foto de como o aparelho estava antes de começar.';
+      salvarRascunho();
+      desenhar();
+      window.scrollTo(0, 0);
+      return;
+    }
     const pendentes = Object.keys(respostas).filter(k => respostas[k].pendente).length;
     if (pendentes) {
       passo = 'checklist';
@@ -702,8 +863,6 @@ const Servico = (() => {
       return;
     }
     Fila.add('concluir', id, {});
-    // O relatório é o último: só sai depois da conclusão e depois das fotos e da assinatura.
-    Fila.add('relatorio', id, {}, 'relatorio');
     dados.servico.etapa = 'concluido';
     vai('feito');
   }
@@ -723,7 +882,7 @@ const Servico = (() => {
     pedindoFoto = null;
 
     el.innerHTML = App.cabecalho('Serviço', 'Buscando…') +
-      '<div class="card vazio"><div class="ico" aria-hidden="true">🧰</div><p>Buscando o serviço…</p></div>';
+      '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('servicos') + '</div><p>Buscando o serviço…</p></div>';
 
     if (!id) {
       el.innerHTML = App.cabecalho('Serviço', 'NG Ar Condicionado') +
@@ -760,7 +919,10 @@ const Servico = (() => {
     if (dados.servico.etapa === 'agendado' && acoes.some(a => a.tipo === 'comecar')) dados.servico.etapa = 'em_campo';
     if (acoes.some(a => a.tipo === 'concluir')) dados.servico.etapa = 'concluido';
 
+    // A foto de início vem primeiro: sem ela o serviço não anda para o checklist
+    // (nem por rascunho antigo).
     if (dados.servico.etapa === 'concluido') passo = 'feito';
+    else if (!temFotoInicio()) passo = 'chegada';
     else if (passo === 'chegada' && dados.servico.etapa === 'em_campo') passo = 'checklist';
 
     montarRespostas();
@@ -770,8 +932,9 @@ const Servico = (() => {
   function fechar() {
     el = null;
     ctx = null;
+    Camera.fechar(true);   // se a câmera do QR estava aberta, fecha junto
     // Tira os campos de foto escondidos que ficaram no body.
-    ['sFoto_item', 'sFoto_geral'].forEach(nome => {
+    ['sFoto_item', 'sFoto_antes', 'sFoto_geral'].forEach(nome => {
       const x = document.getElementById(nome);
       if (x) x.remove();
     });
@@ -793,7 +956,7 @@ const Servico = (() => {
     id: 'servico',
     titulo: 'Serviço',
     menu: 'hoje',
-    pode: u => u.papel === 'tecnico',
+    pode: u => u.papel === 'tecnico' || u.papel === 'escritorio',
     abrir: abrir,
     fechar: fechar
   });

@@ -14,22 +14,22 @@ const App = (() => {
   // O menu de baixo de cada papel (4 itens, como no protótipo e no FLUXO.md).
   const MENUS = {
     escritorio: [
-      { id: 'quadro', titulo: 'Quadro', ico: '🗂️' },
-      { id: 'clientes', titulo: 'Clientes', ico: '👥' },
-      { id: 'aparelhos', titulo: 'Aparelhos', ico: '❄️' },
-      { id: 'dinheiro', titulo: 'Dinheiro', ico: '💰' }
+      { id: 'quadro', titulo: 'Quadro', ico: 'quadro' },
+      { id: 'clientes', titulo: 'Clientes', ico: 'clientes' },
+      { id: 'aparelhos', titulo: 'Aparelhos', ico: 'aparelhos' },
+      { id: 'dinheiro', titulo: 'Dinheiro', ico: 'dinheiro' }
     ],
     tecnico: [
-      { id: 'hoje', titulo: 'Hoje', ico: '📅' },
-      { id: 'qr', titulo: 'Ler QR', ico: '📷' },
-      { id: 'servicos', titulo: 'Serviços', ico: '🗂️' },
-      { id: 'eu', titulo: 'Eu', ico: '👤' }
+      { id: 'hoje', titulo: 'Hoje', ico: 'hoje' },
+      { id: 'qr', titulo: 'Ler QR', ico: 'qr' },
+      { id: 'servicos', titulo: 'Serviços', ico: 'servicos' },
+      { id: 'eu', titulo: 'Eu', ico: 'eu' }
     ],
     cliente: [
-      { id: 'inicio', titulo: 'Início', ico: '🏠' },
-      { id: 'cli-aparelhos', titulo: 'Aparelhos', ico: '❄️' },
-      { id: 'cli-chamados', titulo: 'Chamados', ico: '🛠️' },
-      { id: 'cli-documentos', titulo: 'Documentos', ico: '📄' }
+      { id: 'inicio', titulo: 'Início', ico: 'inicio' },
+      { id: 'cli-aparelhos', titulo: 'Aparelhos', ico: 'aparelhos' },
+      { id: 'cli-chamados', titulo: 'Chamados', ico: 'chamados' },
+      { id: 'cli-documentos', titulo: 'Documentos', ico: 'documentos' }
     ]
   };
 
@@ -129,7 +129,7 @@ const App = (() => {
     const fundo = document.createElement('div');
     fundo.className = 'janelaFundo';
     fundo.innerHTML = '<div class="janela" role="dialog" aria-modal="true">' +
-      '<button type="button" class="janelaX" aria-label="Fechar">✕</button>' +
+      '<button type="button" class="janelaX" aria-label="Fechar">' + Icone.svg('fechar') + '</button>' +
       '<div class="janelaCorpo">' + html + '</div></div>';
     document.body.appendChild(fundo);
     const corpo = fundo.querySelector('.janelaCorpo');
@@ -158,14 +158,14 @@ const App = (() => {
   function desenhaMenu() {
     const itens = MENUS[ctx.usuario.papel] || [];
     $('menu').innerHTML = itens.map(i =>
-      '<button type="button" data-v="' + esc(i.id) + '"><i aria-hidden="true">' + i.ico + '</i>' + esc(i.titulo) + '</button>'
+      '<button type="button" data-v="' + esc(i.id) + '"><i aria-hidden="true">' + Icone.svg(i.ico) + '</i>' + esc(i.titulo) + '</button>'
     ).join('');
     $('menu').querySelectorAll('button').forEach(b => b.addEventListener('click', () => ir(b.dataset.v)));
   }
 
   function itemDe(id) {
     const itens = (ctx && MENUS[ctx.usuario.papel]) || [];
-    return itens.find(i => i.id === id) || { id: id, titulo: id, ico: '•' };
+    return itens.find(i => i.id === id) || { id: id, titulo: id, ico: 'ponto' };
   }
 
   function ir(id, args) {
@@ -209,13 +209,143 @@ const App = (() => {
       '<h2>' + esc(titulo) + '</h2></div></div>';
   }
   function vazio(ico, titulo, texto) {
-    return '<div class="card vazio"><div class="ico" aria-hidden="true">' + ico + '</div>' +
+    return '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg(ico) + '</div>' +
       '<h2>' + esc(titulo) + '</h2><p>' + esc(texto) + '</p></div>';
+  }
+
+  // ---------- Roleta (menu flutuante que gira com o dedo) ----------
+  // Serve para temperatura agora (checklist) e para pressão, corrente etc. depois.
+  // Devolve uma Promise: o número escolhido, ou null se a pessoa cancelar.
+  // O "Outra" é a última volta da roleta e abre um campo para digitar (aceita decimal
+  // e valor fora da faixa). Sem biblioteca: rolagem com scroll-snap do próprio navegador.
+  let fecharRoletaAberta = null;
+
+  function roleta(opcoes) {
+    const o = opcoes || {};
+    const min = isFinite(Number(o.min)) ? Number(o.min) : -5;
+    const max = isFinite(Number(o.max)) ? Number(o.max) : 50;
+    const passo = Number(o.passo) > 0 ? Number(o.passo) : 1;
+    const unidade = String(o.unidade || '');
+    const titulo = String(o.titulo || 'Escolher o valor');
+    const ALTURA = 40;               // altura de cada volta da roleta (igual ao CSS)
+    const passos = Math.max(1, Math.round((max - min) / passo) + 1);
+    const valores = [];
+    for (let i = 0; i < passos; i++) valores.push(Math.round((min + i * passo) * 100) / 100);
+
+    const lido = Number(o.valor);
+    const temValor = o.valor !== null && o.valor !== undefined && String(o.valor).trim() !== '' && isFinite(lido);
+    const indiceExato = temValor ? (lido - min) / passo : 0;
+    // Valor que não cabe na roleta (decimal ou fora da faixa) reaparece em "Outra", com o
+    // número já digitado; a roleta nunca troca sozinha o que o técnico tinha respondido.
+    const outraAberta = temValor && (lido < min || lido > max || Math.abs(indiceExato - Math.round(indiceExato)) > 1e-9);
+    let escolhido = temValor && !outraAberta ? Math.round((lido - min) / passo) * passo + min : 20;
+    if (escolhido < min) escolhido = min;
+    if (escolhido > max) escolhido = max;
+
+    if (fecharRoletaAberta) fecharRoletaAberta(null);   // só uma roleta por vez
+
+    return new Promise(resolve => {
+      const fundo = document.createElement('div');
+      fundo.className = 'roletaFundo';
+      fundo.innerHTML =
+        '<div class="roleta" role="dialog" aria-modal="true" aria-label="' + esc(titulo) + '">' +
+          '<div class="roletaCab"><b>' + esc(titulo) + '</b><small>' + esc(unidade) + '</small></div>' +
+          '<div class="roletaValor" id="roletaValor"></div>' +
+          '<div class="roletaRodaWrap">' +
+            '<div class="roletaAlvo" aria-hidden="true"></div>' +
+            '<div class="roletaRoda" id="roletaRoda" tabindex="0" aria-label="' + esc(titulo) + '">' +
+              valores.map((v, i) => '<div class="roletaItem" data-i="' + i + '">' + String(v).replace('.', ',') + '</div>').join('') +
+              '<div class="roletaItem roletaOutraItem" data-i="' + valores.length + '">Outra…</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="roletaOutra hide" id="roletaOutra">' +
+            '<input id="roletaCampo" inputmode="decimal" placeholder="Ex.: 12,5" aria-label="Outro valor">' +
+            '<b>' + esc(unidade) + '</b>' +
+          '</div>' +
+          '<div class="roletaMsg msg err hide" id="roletaMsg" role="alert"></div>' +
+          '<div class="roletaBts">' +
+            '<button type="button" class="bt sec2" id="roletaCancelar">Cancelar</button>' +
+            '<button type="button" class="bt pri" id="roletaUsar">Usar</button>' +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(fundo);
+      document.body.classList.add('roletaAberta');
+
+      const roda = fundo.querySelector('#roletaRoda');
+      const valorEl = fundo.querySelector('#roletaValor');
+      const outra = fundo.querySelector('#roletaOutra');
+      const campo = fundo.querySelector('#roletaCampo');
+      const msg = fundo.querySelector('#roletaMsg');
+      const total = valores.length + 1;
+      let atual = outraAberta
+        ? valores.length
+        : Math.max(0, Math.min(valores.length - 1, Math.round((escolhido - min) / passo)));
+      let fechado = false;
+      if (outraAberta) campo.value = String(lido).replace('.', ',');
+
+      function pintaAtual() {
+        roda.querySelectorAll('.roletaItem').forEach(x =>
+          x.classList.toggle('on', Number(x.dataset.i) === atual));
+        const naOutra = atual === valores.length;
+        if (naOutra) {
+          valorEl.innerHTML = 'Outra';
+          outra.classList.remove('hide');
+        } else {
+          valorEl.innerHTML = esc(String(valores[atual]).replace('.', ',')) +
+            (unidade ? '<span>' + esc(unidade) + '</span>' : '');
+          outra.classList.add('hide');
+        }
+      }
+
+      function fecha(valor) {
+        if (fechado) return;
+        fechado = true;
+        document.removeEventListener('keydown', tecla);
+        document.body.classList.remove('roletaAberta');
+        fundo.remove();
+        fecharRoletaAberta = null;
+        resolve(valor);
+      }
+
+      function cancelar() { fecha(null); }
+
+      function usar() {
+        msg.classList.add('hide');
+        if (atual < valores.length) return fecha(valores[atual]);
+        const txt = campo.value.trim();
+        if (!txt) { msg.textContent = 'Digite o valor ou volte a roleta para escolher.'; msg.classList.remove('hide'); campo.focus(); return; }
+        const n = numero(txt);
+        if (!isFinite(n)) { msg.textContent = 'Valor inválido. Use vírgula para os decimais (ex.: 12,5).'; msg.classList.remove('hide'); campo.focus(); return; }
+        fecha(n);
+      }
+
+      function tecla(ev) {
+        if (ev.key === 'Escape') { ev.preventDefault(); cancelar(); }
+        else if (ev.key === 'Enter' && document.activeElement !== campo) { ev.preventDefault(); usar(); }
+      }
+
+      function aoRolar() {
+        const i = Math.max(0, Math.min(total - 1, Math.round(roda.scrollTop / ALTURA)));
+        if (i !== atual) { atual = i; pintaAtual(); }
+      }
+
+      roda.addEventListener('scroll', aoRolar, { passive: true });
+      fundo.querySelector('#roletaCancelar').addEventListener('click', cancelar);
+      fundo.querySelector('#roletaUsar').addEventListener('click', usar);
+      campo.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); usar(); } });
+      fundo.addEventListener('click', ev => { if (ev.target === fundo) cancelar(); });
+      document.addEventListener('keydown', tecla);
+
+      fecharRoletaAberta = fecha;
+      pintaAtual();
+      // Coloca o valor de hoje no meio da roleta (a primeira volta abre já no lugar certo).
+      requestAnimationFrame(() => { roda.scrollTop = atual * ALTURA; });
+    });
   }
 
   return {
     registrar, abrir, ir, parar, esc, cabecalho, vazio, destinoDe,
-    codigoDoHash, dataBR, diasAte, selo, anel, dinheiro, numero, normaliza, janela,
+    codigoDoHash, dataBR, diasAte, selo, anel, dinheiro, numero, normaliza, janela, roleta,
     ctx: () => ctx
   };
 })();

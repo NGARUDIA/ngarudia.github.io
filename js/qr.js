@@ -25,6 +25,13 @@ const Qr = (() => {
       'Se a etiqueta estiver danificada, fale com o escritório.</p></div>';
   }
 
+  // Etiqueta da cartela que ainda não foi ligada a um aparelho: nenhum dado aparece.
+  function aindaNaoAtivada() {
+    return '<div class="card centro"><h2>Etiqueta ainda não ativada</h2>' +
+      '<p class="dica">Esta etiqueta ainda não foi ligada a um aparelho. ' +
+      'O técnico ativa no serviço. Qualquer dúvida, fale com o escritório da NG.</p></div>';
+  }
+
   // A tela 1 do protótipo: anel com os dias, selo, última e próxima.
   function resumo(r) {
     const dias = App.diasAte(r.proxima);
@@ -40,8 +47,8 @@ const Qr = (() => {
           '<div style="text-align:right"><span>Próxima</span><b>' + (r.proxima ? App.dataBR(r.proxima) : '—') + '</b></div>' +
         '</div>' +
       '</div>' +
-      '<button type="button" class="bt pri" id="bChamado">🛠️ Abrir chamado para este aparelho</button>' +
-      '<button type="button" class="bt sec2" id="bEntrar">🔑 Entrar (cliente ou técnico)</button>' +
+      '<button type="button" class="bt pri" id="bChamado">' + Icone.svg('chamados') + ' Abrir chamado para este aparelho</button>' +
+      '<button type="button" class="bt sec2" id="bEntrar">' + Icone.svg('entrar') + ' Entrar (cliente ou técnico)</button>' +
       '<p class="qrNota">Página aberta pelo QR da etiqueta. Sem login, mostra só este resumo.</p>'
     );
     $('bChamado').addEventListener('click', formChamado);
@@ -104,7 +111,7 @@ const Qr = (() => {
   function recebido(nome) {
     conteudo(
       '<div class="card centro">' +
-        '<div class="qrCheck" aria-hidden="true">✅</div>' +
+        '<div class="qrCheck" aria-hidden="true">' + Icone.svg('ok') + '</div>' +
         '<h2>Recebemos' + (nome ? ', ' + App.esc(nome.split(/\s+/)[0]) : '') + '!</h2>' +
         '<p class="dica">Vamos te chamar no WhatsApp. O aparelho ' + App.esc(codigo) + ' já está no chamado.</p>' +
         '<button type="button" class="bt sec2" id="bVoltar">Voltar</button>' +
@@ -122,9 +129,13 @@ const Qr = (() => {
     $('versaoQr').textContent = 'versão ' + CFG.VERSAO;
     Tema.pinta();
 
-    if (jaTem && ultimo) { resumo(ultimo); return; }
+    if (jaTem && ultimo) {
+      if (ultimo.livre) { conteudo(aindaNaoAtivada()); return; }
+      resumo(ultimo);
+      return;
+    }
 
-    conteudo('<div class="card vazio"><div class="ico" aria-hidden="true">❄️</div><p>Buscando o aparelho…</p></div>');
+    conteudo('<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('aparelhos') + '</div><p>Buscando o aparelho…</p></div>');
 
     if (!BD.configurado) {
       return conteudo(cardErro('Falta configurar o js/config.js (endereço e chave pública do Supabase).'));
@@ -137,6 +148,7 @@ const Qr = (() => {
       const r = await BD.qrResumo(codigo);
       ultimo = r;
       if (!r) return conteudo(naoEncontrado());
+      if (r.livre) return conteudo(aindaNaoAtivada());
       resumo(r);
     } catch (e) {
       conteudo(cardErro(e.message || 'Não deu para abrir a etiqueta.'));

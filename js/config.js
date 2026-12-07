@@ -17,5 +17,5 @@ const CFG = {
   // Domínio das contas técnicas (tem que ser igual ao public.dominio_conta() do 02-pessoas.sql).
   DOMINIO_CONTA: '@ng-ar.invalid',
   // Mude a cada entrega da tela (aparece embaixo do login), para saber qual versão está aberta.
-  VERSAO: '2026-12-06.6'
+  VERSAO: '2026-12-07.3'
 };

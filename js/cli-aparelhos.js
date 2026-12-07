@@ -9,7 +9,7 @@ const CliAparelhos = (() => {
 
   async function abrir(el, ctx) {
     el.innerHTML = App.cabecalho('Aparelhos', 'Área do cliente') +
-      '<div class="card vazio"><div class="ico" aria-hidden="true">❄️</div><p>Buscando os seus aparelhos…</p></div>';
+      '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('aparelhos') + '</div><p>Buscando os seus aparelhos…</p></div>';
 
     let lista;
     try {
@@ -24,7 +24,7 @@ const CliAparelhos = (() => {
 
     if (!lista.length) {
       el.innerHTML = App.cabecalho('Aparelhos', 'Área do cliente') +
-        App.vazio('❄️', 'Nenhum aparelho ainda', 'O escritório cadastra os seus aparelhos. Depois eles aparecem aqui.');
+        App.vazio('aparelhos', 'Nenhum aparelho ainda', 'O escritório cadastra os seus aparelhos. Depois eles aparecem aqui.');
       return;
     }
 

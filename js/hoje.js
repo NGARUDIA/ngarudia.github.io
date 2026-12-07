@@ -74,9 +74,9 @@ const Hoje = (() => {
       '<p>' + esc(endereco || 'Sem endereço cadastrado') + ' · ' + esc(quantos) + '</p>' +
       '<div class="bts">' +
         (endereco
-          ? '<a class="bt ir" href="' + esc(mapaUrl(endereco)) + '" target="_blank" rel="noopener">📍 Ir</a>'
+          ? '<a class="bt ir" href="' + esc(mapaUrl(endereco)) + '" target="_blank" rel="noopener">' + Icone.svg('mapa') + ' Ir</a>'
           : '') +
-        '<button type="button" class="bt pri" id="hComecar">▶ ' + (emCampo ? 'Continuar' : 'Começar') + '</button>' +
+        '<button type="button" class="bt pri" id="hComecar">' + Icone.svg('play') + ' ' + (emCampo ? 'Continuar' : 'Começar') + '</button>' +
       '</div>' +
     '</div>';
   }
@@ -92,7 +92,7 @@ const Hoje = (() => {
       '<div class="cresce"><b>' + esc(cli.nome || 'Cliente') + '</b>' +
         '<span>' + esc(quando) + ' · ' + esc(detalhe) + '</span></div>' +
       '<span class="selo ' + (emCampo ? 'atencao' : 'info') + '">' + (emCampo ? 'Em campo' : 'Agendado') + '</span>' +
-      '<span class="seta" aria-hidden="true">›</span>' +
+      '<span class="seta" aria-hidden="true">' + Icone.svg('seta') + '</span>' +
     '</button>';
   }
 
@@ -109,7 +109,7 @@ const Hoje = (() => {
       : (n ? 'Vai sozinho quando o sinal voltar.' : 'Pode trabalhar mesmo sem internet.');
     const recado = r.recados && r.recados.length ? r.recados[r.recados.length - 1].texto : '';
     return '<div class="card filaBar">' +
-      '<span class="filaIco" aria-hidden="true">' + (n ? '📥' : '✔️') + '</span>' +
+      '<span class="filaIco" aria-hidden="true">' + (n ? Icone.svg('enviar') : Icone.svg('ok')) + '</span>' +
       '<div class="cresce"><b>' + esc(titulo) + '</b><span>' + esc(detalhe) + '</span></div>' +
       (n ? '<button type="button" class="miniBt" id="hEnviar">Enviar agora</button>' : '') +
       '</div>' +
@@ -148,7 +148,7 @@ const Hoje = (() => {
             ? '<div class="rot">Depois · ' + outros.length + ' serviço' + (outros.length > 1 ? 's' : '') + '</div>' +
               '<div class="card lista" style="padding-top:4px;padding-bottom:4px">' + outros.map(linhaServico).join('') + '</div>'
             : '')
-        : '<div class="card vazio"><div class="ico" aria-hidden="true">📅</div>' +
+        : '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('hoje') + '</div>' +
           '<h2>Nenhum serviço para hoje</h2><p>Quando o escritório marcar, o serviço aparece aqui.</p></div>') +
       '<div id="hFila">' + filaHTML() + '</div>';
 
@@ -194,7 +194,7 @@ const Hoje = (() => {
     ctxAtual = ctx;
     erro = '';
     el.innerHTML = App.cabecalho('Hoje', dataLonga()) +
-      '<div class="card vazio"><div class="ico" aria-hidden="true">📅</div><p>Buscando os serviços de hoje…</p></div>';
+      '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('hoje') + '</div><p>Buscando os serviços de hoje…</p></div>';
     Fila.ligar();
 
     try {

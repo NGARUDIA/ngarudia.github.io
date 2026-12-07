@@ -41,7 +41,7 @@ const Clientes = (() => {
   // ---------- lista ----------
   async function lista(el) {
     el.innerHTML = App.cabecalho('Clientes', 'Escritório') +
-      '<div class="card vazio"><div class="ico" aria-hidden="true">👥</div><p>Buscando os clientes…</p></div>';
+      '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('clientes') + '</div><p>Buscando os clientes…</p></div>';
 
     let rows;
     try { rows = await BD.clientes(); }
@@ -65,11 +65,11 @@ const Clientes = (() => {
             '<button type="button" class="listaBt" data-id="' + esc(c.id) + '">' +
               '<span class="cresce"><b>' + esc(c.nome) + '</b>' +
               '<span>' + esc([c.telefone, PLANO[c.plano] || c.plano].filter(Boolean).join(' · ')) + '</span></span>' +
-              '<span class="seta" aria-hidden="true">›</span>' +
+              '<span class="seta" aria-hidden="true">' + Icone.svg('seta') + '</span>' +
             '</button>').join('') + '</div>'
         : (rows.length
-            ? '<div class="card vazio"><div class="ico" aria-hidden="true">🔎</div><p>Nenhum cliente com esse nome.</p></div>'
-            : '<div class="card vazio"><div class="ico" aria-hidden="true">👥</div>' +
+            ? '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('lupa') + '</div><p>Nenhum cliente com esse nome.</p></div>'
+            : '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('clientes') + '</div>' +
               '<h2>Nenhum cliente ainda</h2><p>Toque em "+ Novo cliente" para começar.</p></div>');
       caixa.querySelectorAll('[data-id]').forEach(b => {
         b.addEventListener('click', () => App.ir('clientes', { clienteId: b.dataset.id }));
@@ -311,7 +311,7 @@ const Clientes = (() => {
 
   async function ficha(el, id) {
     el.innerHTML = App.cabecalho('Cliente', 'Buscando…') +
-      '<div class="card vazio"><div class="ico" aria-hidden="true">👥</div><p>Buscando o cliente…</p></div>';
+      '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('clientes') + '</div><p>Buscando o cliente…</p></div>';
 
     let c, aps, pes;
     try {
@@ -344,7 +344,7 @@ const Clientes = (() => {
       '<div class="rot">Acesso</div>' +
       acessoHTML(pes) +
       '<div class="rot">Etiquetas</div>' +
-      '<button type="button" class="bt sec2" id="bEtiquetas">🏷️ Imprimir etiquetas</button>' +
+      '<button type="button" class="bt sec2" id="bEtiquetas">' + Icone.svg('etiqueta') + ' Imprimir etiquetas</button>' +
       '<p class="dica centro">A4 com o QR, o código, o logo e o telefone da NG.</p>' +
       '<button type="button" class="bt sec2" id="bVoltar">Voltar para a lista</button>' +
       '<div id="mCliente" class="msg hide" role="alert"></div>';

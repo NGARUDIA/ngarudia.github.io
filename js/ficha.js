@@ -1,7 +1,8 @@
 /* =====================================================================================
    ficha.js — a ficha completa de um aparelho (depois do login).
-   Abre pelo QR da etiqueta (#a/NG-0042) ou por um link, e mostra:
+   Abre pelo QR da etiqueta (#a/NG-0042, livre ou ligada) ou por um link, e mostra:
      • tipo, local, cliente, situação, última e próxima manutenção;
+     • a etiqueta ligada e, se ainda não tem, o botão "Ligar etiqueta" (câmera);
      • o histórico de serviços do aparelho;
      • para o escritório: o botão "Imprimir etiquetas" (A4, todos os aparelhos do cliente).
    A RLS do banco decide o que cada papel vê: o cliente só abre o que é dele.
@@ -32,8 +33,9 @@ const Ficha = (() => {
     ).join('') + '</div>';
   }
 
-  function desenha(el, ctx, a, servicos) {
+  function desenha(el, ctx, a, servicos, etiqueta) {
     const escritorio = ctx.usuario.papel === 'escritorio';
+    const tecnico = ctx.usuario.papel === 'tecnico';
     const dias = App.diasAte(a.proxima);
 
     el.innerHTML =
@@ -47,10 +49,19 @@ const Ficha = (() => {
           '<div style="text-align:right"><span>Próxima</span><b>' + (a.proxima ? App.dataBR(a.proxima) : '—') + '</b></div>' +
         '</div>' +
       '</div>' +
+      ((escritorio || tecnico)
+        ? '<div class="card">' +
+            '<div class="linha"><div class="cresce"><b>Etiqueta do QR</b><span>' +
+              (etiqueta ? App.esc(etiqueta.codigo) : 'ainda não tem etiqueta ligada') +
+            '</span></div></div>' +
+            (etiqueta ? '' : '<p class="dica" style="margin-bottom:0">Leia uma etiqueta em branco da cartela e ligue a este aparelho.</p>') +
+          '</div>' +
+          (etiqueta ? '' : '<button type="button" class="bt sec2" id="bLigarEtiqueta">' + Icone.svg('etiqueta') + ' Ligar etiqueta (ler QR)</button>')
+        : '') +
       '<div class="rot">Histórico</div>' +
       historico(servicos) +
       (escritorio
-        ? '<button type="button" class="bt pri" id="bEtiquetas">🏷️ Imprimir etiquetas</button>' +
+        ? '<button type="button" class="bt pri" id="bEtiquetas">' + Icone.svg('etiqueta') + ' Imprimir etiquetas</button>' +
           '<p class="dica centro">Imprime as etiquetas de todos os aparelhos deste cliente, em A4.</p>'
         : '') +
       '<button type="button" class="bt sec2" id="bVoltar">Voltar</button>' +
@@ -58,6 +69,34 @@ const Ficha = (() => {
 
     const bVoltar = el.querySelector('#bVoltar');
     if (bVoltar) bVoltar.addEventListener('click', () => App.ir(App.destinoDe(ctx.usuario.papel)));
+
+    const bLigar = el.querySelector('#bLigarEtiqueta');
+    if (bLigar) {
+      const m = el.querySelector('#mFicha');
+      const erro = txt => { m.textContent = txt; m.className = 'msg err'; };
+      bLigar.addEventListener('click', () => {
+        m.className = 'msg hide';
+        Camera.abrir({
+          aoLer: async codigo => {
+            let r = null;
+            try { r = await BD.qrResumo(codigo); }
+            catch (e) { erro(e.message || 'Não deu para consultar a etiqueta.'); return; }
+            if (!r) { erro('Etiqueta ' + codigo + ' não encontrada.'); return; }
+            if (!r.livre) {
+              // Já está ligada a um aparelho: abre a ficha dele, como hoje.
+              App.ir('aparelho', { codigo: codigo });
+              return;
+            }
+            Etiquetas.ligar(codigo, {
+              clienteId: a.cliente_id,
+              aparelhos: [a],
+              // A ficha por baixo já aparece com a etiqueta nova quando a janela fechar.
+              aoFim: () => App.ir('aparelho', { codigo: a.codigo })
+            });
+          }
+        });
+      });
+    }
 
     const bEtq = el.querySelector('#bEtiquetas');
     if (bEtq) {
@@ -80,7 +119,7 @@ const Ficha = (() => {
   async function abrir(el, ctx, args) {
     const codigo = String((args && args.codigo) || App.codigoDoHash() || '').toUpperCase();
     el.innerHTML = App.cabecalho('Aparelho ' + codigo, 'Buscando a ficha…') +
-      '<div class="card vazio"><div class="ico" aria-hidden="true">❄️</div><p>Buscando o aparelho…</p></div>';
+      '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('aparelhos') + '</div><p>Buscando o aparelho…</p></div>';
 
     let a;
     try {
@@ -108,67 +147,22 @@ const Ficha = (() => {
     try { servicos = await BD.servicosDoAparelho(a.id); }
     catch (e) { /* sem histórico, a ficha continua útil */ }
 
-    desenha(el, ctx, a, servicos);
+    // A etiqueta ligada (tarefa 09). Cliente não precisa: ele não liga etiqueta.
+    let etiqueta = null;
+    if (ctx.usuario.papel !== 'cliente') {
+      try { etiqueta = await BD.etiquetaDoAparelho(a.id); }
+      catch (e) { /* sem o sql/11-etiquetas.sql a ficha continua abrindo */ }
+    }
+
+    desenha(el, ctx, a, servicos, etiqueta);
   }
 
   // ---------- Etiquetas ----------
-  // Gera o QR no próprio navegador (biblioteca qrcode-generator, MIT). Nada sai para a internet.
-  function qrImagem(texto, tamanho) {
-    try {
-      if (typeof qrcode !== 'function') return '';
-      const q = qrcode(0, 'M');
-      q.addData(String(texto));
-      q.make();
-      return q.createDataURL(tamanho || 8, 4);
-    } catch (e) {
-      return '';
-    }
-  }
-
-  function etiqueta(a, base, empresa) {
-    const url = base + '#a/' + encodeURIComponent(a.codigo);
-    const qr = qrImagem(url, 8);
-    const tel = empresa && (empresa.whatsapp || empresa.telefone);
-    return '<div class="etq">' +
-      '<div class="etqTopo"><span class="ng-logo etqLogo" data-marca></span>' +
-      '<span class="etqCod">' + App.esc(a.codigo) + '</span></div>' +
-      (qr ? '<img class="etqQr" alt="QR do aparelho ' + App.esc(a.codigo) + '" src="' + qr + '">'
-          : '<div class="etqSemQr">QR indisponível</div>') +
-      '<div class="etqInfo"><b>' + App.esc(a.tipo) + '</b>' +
-      (a.local ? '<span>' + App.esc(a.local) + '</span>' : '') + '</div>' +
-      '<div class="etqPe">' + App.esc((empresa && empresa.nome) || 'NG Ar Condicionado') +
-      (tel ? ' · ' + App.esc(tel) : '') + '</div>' +
-    '</div>';
-  }
-
+  // A impressão fica em js/etiquetas.js (a mesma folha da cartela em branco).
   async function imprimirEtiquetas(clienteId, clienteNome) {
     const lista = await BD.aparelhosDoCliente(clienteId);
     if (!lista.length) throw new Error('Este cliente ainda não tem aparelho para imprimir etiqueta.');
-    let empresa = null;
-    try { empresa = await BD.empresa(); } catch (e) { /* o rodapé fica só com o nome */ }
-
-    // O QR aponta para o endereço onde a tela está aberta (GitHub Pages). Imprima pelo site publicado.
-    const base = String(location.href).split('#')[0];
-    const velho = document.getElementById('etiquetas');
-    if (velho) velho.remove();
-
-    const sec = document.createElement('section');
-    sec.id = 'etiquetas';
-    sec.innerHTML =
-      '<div class="etqBarra">' +
-        '<b>' + App.esc(clienteNome) + ' · ' + lista.length + ' etiqueta(s)</b>' +
-        '<span><button type="button" class="bt pri" id="etqImprimir">Imprimir</button>' +
-        '<button type="button" class="bt sec2" id="etqFechar">Fechar</button></span>' +
-      '</div>' +
-      '<div class="etqFolha">' + lista.map(a => etiqueta(a, base, empresa)).join('') + '</div>';
-
-    document.body.appendChild(sec);
-    Marca.desenhar(sec);   // desenha o logo dentro das etiquetas
-    sec.querySelector('#etqImprimir').addEventListener('click', () => window.print());
-    sec.querySelector('#etqFechar').addEventListener('click', () => sec.remove());
-
-    // Abre a janela de impressão já montada; se cancelar, a prévia fica na tela.
-    setTimeout(() => { try { window.print(); } catch (e) { /* navegador bloqueou: usa o botão */ } }, 200);
+    await Etiquetas.imprimirAparelhos(lista, clienteNome + ' · ' + lista.length + ' etiqueta(s)');
   }
 
   App.registrar({

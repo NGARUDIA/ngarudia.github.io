@@ -19,6 +19,9 @@ const Quadro = (() => {
   ];
   const ORIGEM = { qr: 'pelo QR', cliente: 'pelo cliente', escritorio: 'pelo escritório', whatsapp: 'pelo WhatsApp' };
   const DOC = { relatorio: 'Relatório', foto: 'Foto', assinatura: 'Assinatura', orcamento: 'Orçamento', recibo: 'Recibo', outro: 'Documento' };
+  // A forma de pagamento não fica no banco (o Dinheiro ainda não tem tela): o escritório escolhe
+  // aqui, só para o recibo sair preenchido.
+  const FORMAS = ['PIX', 'Dinheiro', 'Cartão', 'Transferência', 'Boleto'];
   const DICA_ITEM = '<p class="dica">Nenhum item ainda. O orçamento pode ficar só com a descrição.</p>';
 
   let dados = null;      // { servicos, clientes, aparelhos, equipe }
@@ -197,7 +200,7 @@ const Quadro = (() => {
   async function abrir(el) {
     elAtual = el;
     el.innerHTML = App.cabecalho('Quadro', 'Escritório') +
-      '<div class="card vazio"><div class="ico" aria-hidden="true">🗂️</div><p>Buscando os serviços…</p></div>';
+      '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('quadro') + '</div><p>Buscando os serviços…</p></div>';
     try {
       dados = await BD.quadroDados();
       desenhar(el);
@@ -255,7 +258,7 @@ const Quadro = (() => {
     return '<div class="itemOrc">' +
       '<input class="desc" placeholder="O que é (ex.: capacitor)" value="' + esc(it.descricao) + '">' +
       '<input class="num" inputmode="decimal" placeholder="0,00" value="' + esc(numeroTexto(it.valor)) + '">' +
-      '<button type="button" class="itemX" title="Tirar este item" aria-label="Tirar este item">✕</button>' +
+      '<button type="button" class="itemX" title="Tirar este item" aria-label="Tirar este item">' + Icone.svg('fechar') + '</button>' +
     '</div>';
   }
 
@@ -269,7 +272,7 @@ const Quadro = (() => {
     return '<h2>' + esc(cli.nome || 'Cliente') + '</h2>' +
       '<p class="dica">' + esc(etapaDe(s.etapa).nome) + (origem ? ' · ' + esc(origem) : '') +
         (contato ? ' · ' + esc(contato) : '') + '</p>' +
-      (aps.length ? '<p class="dica">❄️ ' + esc(aps.map(a => a.codigo + ' · ' + a.tipo + (a.local ? ' (' + a.local + ')' : '')).join('; ')) + '</p>' : '') +
+      (aps.length ? '<p class="dica">' + Icone.svg('aparelhos') + ' ' + esc(aps.map(a => a.codigo + ' · ' + a.tipo + (a.local ? ' (' + a.local + ')' : '')).join('; ')) + '</p>' : '') +
       '<label for="sDesc">O que fazer</label>' +
       '<textarea id="sDesc">' + esc(s.descricao || '') + '</textarea>' +
       '<div class="grid2">' +
@@ -298,7 +301,17 @@ const Quadro = (() => {
             '<div class="linha"><div class="cresce"><b>' + esc(DOC[d.tipo] || d.tipo) + '</b>' +
               '<span>' + esc(d.nome) + '</span></div>' +
             '<a class="miniBt" href="' + esc(d.url) + '" target="_blank" rel="noopener">Abrir</a></div>').join('') + '</div>'
-        : '<p class="dica">Nada ainda. Fotos, assinatura e o relatório entram aqui quando o técnico concluir.</p>') +
+        : '<p class="dica">As fotos e a assinatura do técnico aparecem aqui. O relatório, o orçamento e o recibo são montados na hora pelos botões.</p>') +
+      '<div class="etapaBt">' +
+        '<button type="button" class="bt sec2" id="sRelatorio">' + Icone.svg('documento') + ' Relatório</button>' +
+        '<button type="button" class="bt sec2" id="sOrcamento">' + Icone.svg('orcamento') + ' Orçamento</button>' +
+      '</div>' +
+      '<label for="sForma">Forma de pagamento (recibo)</label>' +
+      '<select id="sForma">' +
+        '<option value="">— escrever à mão —</option>' +
+        FORMAS.map(f => '<option value="' + esc(f) + '">' + esc(f) + '</option>').join('') +
+      '</select>' +
+      '<button type="button" class="bt sec2" id="sRecibo">' + Icone.svg('recibo') + ' Recibo</button>' +
       '<button type="button" class="bt sec2" id="sFechar">Fechar</button>';
   }
 
@@ -382,6 +395,17 @@ const Quadro = (() => {
       aviso('Serviço de ' + ((clienteDe(s.cliente_id) || {}).nome || 'cliente') +
         ' foi para ' + etapaDe(campos.etapa).nome + '.', 'ok');
     })));
+
+    // Relatório, orçamento e recibo: montados na hora, a partir do que está no banco.
+    function documento(tipo) {
+      return comBotoes(async () => {
+        const forma = tipo === 'recibo' ? j.el.querySelector('#sForma').value : '';
+        await Docs.ver(tipo, s.id, { forma: forma });
+      });
+    }
+    j.el.querySelector('#sRelatorio').addEventListener('click', () => documento('relatorio'));
+    j.el.querySelector('#sOrcamento').addEventListener('click', () => documento('orcamento'));
+    j.el.querySelector('#sRecibo').addEventListener('click', () => documento('recibo'));
   }
 
   // ---------- novo serviço ----------

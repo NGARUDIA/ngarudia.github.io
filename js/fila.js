@@ -9,7 +9,7 @@
 
    Tipos de envio:
      comecar / concluir / resposta  → funções do banco (07-tecnico.sql)
-     foto / assinatura / relatorio  → ajudante (Drive e PDF; tarefa 07)
+     foto / assinatura              → ajudante (Drive; tarefa 07)
    Erro de internet: para a fila e tenta de novo depois.
    Erro de regra (ex.: "não é seu"): tira da fila e mostra o recado (não adianta repetir).
    Ajudante ainda não ligado: o arquivo fica esperando, sem travar o resto.
@@ -87,7 +87,6 @@ const Fila = (() => {
     const d = it.dados || {};
     if (it.tipo === 'comecar') return BD.tecnicoComecar(it.servico);
     if (it.tipo === 'concluir') return BD.tecnicoConcluir(it.servico);
-    if (it.tipo === 'relatorio') return BD.relatorioGerar(it.servico);
 
     if (it.tipo === 'resposta') {
       // "Não OK" com foto: sobe a foto primeiro e guarda o link no próprio item.
@@ -119,7 +118,7 @@ const Fila = (() => {
   }
 
   // ---------- processo da fila ----------
-  // Um de cada vez, na ordem em que foi feito (checklist antes de concluir, foto antes do relatório).
+  // Um de cada vez, na ordem em que foi feito (checklist antes da conclusão, foto antes da assinatura).
   function enviar() {
     if (rodando) { deNovo = true; return Promise.resolve(); }
     rodando = true;

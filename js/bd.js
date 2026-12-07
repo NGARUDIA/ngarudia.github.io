@@ -115,11 +115,75 @@ const BD = (() => {
 
   // ---------- Ficha do aparelho (depois do login) ----------
   // A visão já traz a situação, a última e a próxima. A RLS decide o que cada um vê.
+  // O código pode ser o do aparelho (NG-0001) ou o da etiqueta ligada a ele (tarefa 09).
   async function aparelhoPorCodigo(codigo) {
     precisa();
+    const campos = 'id,codigo,cliente_id,cliente,tipo,local,intervalo_meses,ultima,proxima,situacao';
+    const v = String(codigo || '').trim().toUpperCase();
     const { data, error } = await cli.from('v_aparelho_situacao')
-      .select('id,codigo,cliente_id,cliente,tipo,local,intervalo_meses,ultima,proxima,situacao')
-      .eq('codigo', String(codigo || '').trim().toUpperCase())
+      .select(campos)
+      .eq('codigo', v)
+      .maybeSingle();
+    if (error) throw traduz(error);
+    if (data) return data;
+
+    // Não achou pelo código do aparelho: tenta o código da etiqueta (11-etiquetas.sql).
+    let id = null;
+    try { id = await codigoAparelho(v); } catch (e) { id = null; }
+    if (!id) return null;
+    const r = await cli.from('v_aparelho_situacao').select(campos).eq('id', id).maybeSingle();
+    if (r.error) throw traduz(r.error);
+    return r.data;
+  }
+
+  // Código da etiqueta (livre ou ligada) ou do aparelho → id do aparelho. A função do banco
+  // confere quem pede (o cliente só acha o aparelho dele).
+  async function codigoAparelho(codigo) {
+    precisa();
+    const { data, error } = await cli.rpc('codigo_aparelho', { p_codigo: String(codigo || '').trim() });
+    if (error) throw traduz(error);
+    return data || null;
+  }
+
+  // ---------- Etiquetas em branco (tarefa 09) ----------
+  // Só o escritório gera; a função do banco confere o papel.
+  async function etiquetasGerar(qtd) {
+    precisa();
+    const { data, error } = await cli.rpc('etiquetas_gerar', { p_qtd: Number(qtd) });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  async function etiquetaVincular(codigo, aparelhoId, trocar) {
+    precisa();
+    const { data, error } = await cli.rpc('etiqueta_vincular', {
+      p_codigo: String(codigo || '').trim(),
+      p_aparelho: aparelhoId,
+      p_trocar: !!trocar
+    });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  // As etiquetas ainda sem aparelho (para reimprimir a cartela).
+  async function etiquetasLivres() {
+    precisa();
+    const { data, error } = await cli.from('etiquetas')
+      .select('codigo,lote')
+      .is('aparelho_id', null)
+      .eq('ativa', true)
+      .order('codigo');
+    if (error) throw traduz(error);
+    return data || [];
+  }
+
+  // A etiqueta ativa de um aparelho (null quando ele ainda não tem).
+  async function etiquetaDoAparelho(aparelhoId) {
+    precisa();
+    const { data, error } = await cli.from('etiquetas')
+      .select('codigo')
+      .eq('aparelho_id', aparelhoId)
+      .eq('ativa', true)
       .maybeSingle();
     if (error) throw traduz(error);
     return data;
@@ -147,11 +211,11 @@ const BD = (() => {
     return data || [];
   }
 
-  // Dados da NG para o rodapé das etiquetas (nome e telefone).
+  // Dados da NG para o cabeçalho dos documentos e o rodapé das etiquetas.
   async function empresa() {
     precisa();
     const { data, error } = await cli.from('empresa')
-      .select('nome,telefone,whatsapp')
+      .select('nome,cnpj,telefone,whatsapp,email,endereco,instagram,pix,logo_url,rodape,validade_orcamento,condicoes')
       .eq('id', 1)
       .maybeSingle();
     if (error) throw traduz(error);
@@ -418,6 +482,16 @@ const BD = (() => {
     return data;
   }
 
+  // Tudo o que um documento (relatório, orçamento ou recibo) precisa, numa leitura só.
+  // A função do banco (10-documentos.sql) confere quem pede: escritório, técnico dono ou o
+  // cliente do serviço. É o mesmo caminho para a tela do técnico e para a área do cliente.
+  async function documentoDados(servicoId) {
+    precisa();
+    const { data, error } = await cli.rpc('documento_dados', { p_servico: servicoId });
+    if (error) throw traduz(error);
+    return data;
+  }
+
   async function tecnicoComecar(servicoId) {
     precisa();
     const { data, error } = await cli.rpc('tecnico_comecar', { p_servico: servicoId });
@@ -458,11 +532,6 @@ const BD = (() => {
     return r;
   }
 
-  // Depois de concluir: o ajudante monta o PDF do relatório e grava em documentos.
-  async function relatorioGerar(servicoId) {
-    return await ajudante('relatorioGerar', { servico_id: servicoId });
-  }
-
   // ---------- Ajudante (Apps Script) ----------
   // Ligado só quando o Irving preencher o AJUDANTE_URL (tarefa 07).
   const ajudanteLigado = !/COLOQUE_AQUI/.test(String(CFG.AJUDANTE_URL));
@@ -498,12 +567,13 @@ const BD = (() => {
 
   return {
     cli, configurado, temLib, ajudanteLigado, emailDe, traduz, entrar, retomar, sair,
-    qrResumo, qrChamado, aparelhoPorCodigo, servicosDoAparelho, aparelhosDoCliente, empresa,
+    qrResumo, qrChamado, aparelhoPorCodigo, codigoAparelho, servicosDoAparelho, aparelhosDoCliente, empresa,
+    etiquetasGerar, etiquetaVincular, etiquetasLivres, etiquetaDoAparelho,
     clientes, cliente, quadroDados, servicoCriar, servicoSalvar,
     clienteSalvar, aparelhoCriar, aparelhosTodos,
     pessoaDoCliente, usuariosTomados, pessoaCriarCliente,
     clienteArea, servicoAprovar, clienteChamadoCriar,
     agendaTecnico, tecnicoServico, tecnicoComecar, tecnicoConcluir, tecnicoResponder,
-    arquivoSalvar, relatorioGerar, ajudante
+    documentoDados, arquivoSalvar, ajudante
   };
 })();

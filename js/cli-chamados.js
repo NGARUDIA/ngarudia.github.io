@@ -28,9 +28,9 @@ const CliChamados = (() => {
       (servicos.length
         ? (abertos.length ? '<div class="rot">Em andamento</div>' + abertos.map(s => Inicio.servicoHTML(s, aps)).join('') : '') +
           (fechados.length ? '<div class="rot">Concluídos</div>' + fechados.map(s => Inicio.servicoHTML(s, aps)).join('') : '')
-        : '<div class="card vazio"><div class="ico" aria-hidden="true">🛠️</div>' +
+        : '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('chamados') + '</div>' +
           '<h2>Nenhum chamado ainda</h2><p>Toque no + para abrir o primeiro.</p></div>') +
-      '<button type="button" class="fab" id="cNovo" aria-label="Abrir chamado" title="Abrir chamado">+</button>';
+      '<button type="button" class="fab" id="cNovo" aria-label="Abrir chamado" title="Abrir chamado">' + Icone.svg('mais') + '</button>';
 
     el.querySelector('#cNovo').addEventListener('click', () =>
       Inicio.novoChamado(ctx, aps, txt => recarregar(el, ctx, txt)));
@@ -51,7 +51,7 @@ const CliChamados = (() => {
   async function abrir(el, ctx) {
     dados = null;
     el.innerHTML = App.cabecalho('Chamados', 'Carregando…') +
-      '<div class="card vazio"><div class="ico" aria-hidden="true">🛠️</div><p>Buscando os seus chamados…</p></div>';
+      '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('chamados') + '</div><p>Buscando os seus chamados…</p></div>';
     try {
       dados = await BD.clienteArea(ctx.usuario.cliente_id);
       desenhar(el, ctx);

@@ -95,7 +95,7 @@ const Inicio = (() => {
     const total = itens.reduce((t, i) => t + (Number(i && i.valor) || 0), 0);
     return '<div class="card">' +
       '<div class="linha">' +
-        '<div class="icone atencao" aria-hidden="true">📄</div>' +
+        '<div class="icone atencao" aria-hidden="true">' + Icone.svg('documento') + '</div>' +
         '<div class="cresce"><b>Orçamento · ' + esc(s.descricao || 'serviço') + '</b>' +
           '<span>' + esc(aps || 'Sem aparelho informado') + '</span></div>' +
       '</div>' +
@@ -131,10 +131,10 @@ const Inicio = (() => {
     }
     return '<div class="card lista">' + lista.map(d =>
       '<a class="listaBt" href="' + esc(d.url) + '" target="_blank" rel="noopener">' +
-        '<span class="icone info" aria-hidden="true">📄</span>' +
+        '<span class="icone info" aria-hidden="true">' + Icone.svg('documento') + '</span>' +
         '<span class="cresce"><b>' + esc(d.nome) + '</b>' +
           '<span>' + esc([(servicoDe(d.servico_id) || {}).descricao, dataDoDocumento(d)].filter(Boolean).join(' · ')) + '</span></span>' +
-        '<span class="seta" aria-hidden="true">⬇️</span>' +
+        '<span class="seta" aria-hidden="true">' + Icone.svg('baixar') + '</span>' +
       '</a>').join('') + '</div>';
   }
 
@@ -159,10 +159,10 @@ const Inicio = (() => {
       '<div id="telaMsg" class="msg hide" role="alert"></div>' +
       '<button type="button" class="card resumoAp" id="bAparelhos">' +
         '<div class="linha">' +
-          '<div class="icone ' + resumo.cor + '" aria-hidden="true">❄️</div>' +
+          '<div class="icone ' + resumo.cor + '" aria-hidden="true">' + Icone.svg('aparelhos') + '</div>' +
           '<div class="cresce"><b>' + resumo.total + ' aparelho' + (resumo.total === 1 ? '' : 's') + '</b>' +
             '<span>' + esc(resumo.texto) + '</span></div>' +
-          '<span class="seta" aria-hidden="true">›</span>' +
+          '<span class="seta" aria-hidden="true">' + Icone.svg('seta') + '</span>' +
         '</div>' +
       '</button>' +
       '<div class="rot">Seu chamado</div>' +
@@ -174,7 +174,7 @@ const Inicio = (() => {
         : '') +
       '<div class="rot">Relatórios recentes</div>' +
       relatoriosHTML(relatorios) +
-      '<button type="button" class="fab" id="iNovo" aria-label="Abrir chamado" title="Abrir chamado">+</button>';
+      '<button type="button" class="fab" id="iNovo" aria-label="Abrir chamado" title="Abrir chamado">' + Icone.svg('mais') + '</button>';
 
     el.querySelector('#bAparelhos').addEventListener('click', () => App.ir('cli-aparelhos'));
     el.querySelector('#iNovo').addEventListener('click', () =>
@@ -196,7 +196,7 @@ const Inicio = (() => {
   async function abrir(el, ctx) {
     dados = null;
     el.innerHTML = App.cabecalho('Área do cliente', 'Carregando…') +
-      '<div class="card vazio"><div class="ico" aria-hidden="true">🏠</div><p>Buscando os seus dados…</p></div>';
+      '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('inicio') + '</div><p>Buscando os seus dados…</p></div>';
     try {
       dados = await BD.clienteArea(ctx.usuario.cliente_id);
       desenhar(el, ctx);

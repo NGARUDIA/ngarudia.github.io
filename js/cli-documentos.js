@@ -1,21 +1,57 @@
 /* =====================================================================================
-   cli-documentos.js — a tela Documentos do cliente (tarefa 06).
-   Lista os PDFs dele (relatório, orçamento e recibo) e abre o link do Google Drive.
-   Fotos e assinatura do serviço não aparecem aqui: o banco já entrega ao cliente
-   só estes três tipos de documento (sql/08-cliente.sql).
+   cli-documentos.js — a tela Documentos do cliente (tarefas 06 e 08).
+   Duas partes:
+     • os documentos que o cliente pode abrir na hora: o RELATÓRIO dos serviços concluídos
+       e o ORÇAMENTO dos serviços que estão em orçamento. São montados pela tela (js/docs.js),
+       com o mesmo visual do escritório;
+     • os links do Google Drive que já existirem em documentos (relatório/orçamento/recibo
+       antigos) continuam aparecendo, como antes.
+   A regra de quem vê o quê é do banco: o cliente só recebe os serviços e os PDFs dele.
    ===================================================================================== */
 const CliDocumentos = (() => {
   const TIPO = { relatorio: 'Relatório', orcamento: 'Orçamento', recibo: 'Recibo' };
-  const PDFS = ['relatorio', 'orcamento', 'recibo'];
   const esc = App.esc;
 
-  function servicoDe(servicos, id) {
-    return (servicos || []).find(s => s.id === id) || null;
+  function dataDe(s) { return App.dataBR(s.data || s.criado_em); }
+
+  function totalDe(s) {
+    return (s.itens || []).reduce((t, i) => t + (Number(i.valor) || 0) * (Number(i.quantidade || i.qtd || 1) || 1), 0);
+  }
+
+  // Uma linha clicável que monta o documento na hora (não é link: chama o Docs.ver).
+  function linhaDocumento(s, tipo) {
+    const total = totalDe(s);
+    return '<button type="button" class="listaBt" data-doc="' + tipo + '" data-id="' + esc(s.id) + '">' +
+      '<span class="icone info" aria-hidden="true">' + Icone.svg('documento') + '</span>' +
+      '<span class="cresce"><b>' + esc(s.descricao || TIPO[tipo]) + '</b>' +
+        '<span>' + esc([dataDe(s), total ? App.dinheiro(total) : ''].filter(Boolean).join(' · ')) + '</span></span>' +
+      '<span class="miniBt">Ver ' + (tipo === 'relatorio' ? 'relatório' : 'orçamento') + '</span>' +
+    '</button>';
+  }
+
+  function bloco(titulo, lista, tipo) {
+    if (!lista.length) return '';
+    return '<div class="rot">' + esc(titulo) + '</div>' +
+      '<div class="card lista">' + lista.map(s => linhaDocumento(s, tipo)).join('') + '</div>';
+  }
+
+  function blocoDrive(docs, servicos) {
+    if (!docs.length) return '';
+    return '<div class="rot">Arquivos no Drive</div><div class="card lista">' + docs.map(d => {
+      const s = (servicos || []).find(x => x.id === d.servico_id) || {};
+      const data = App.dataBR(s.data || s.criado_em || d.criado_em);
+      return '<a class="listaBt" href="' + esc(d.url) + '" target="_blank" rel="noopener">' +
+        '<span class="icone atencao" aria-hidden="true">' + Icone.svg('clipe') + '</span>' +
+        '<span class="cresce"><b>' + esc(d.nome) + '</b>' +
+          '<span>' + esc([TIPO[d.tipo] || 'Documento', s.descricao, data].filter(Boolean).join(' · ')) + '</span></span>' +
+        '<span class="seta" aria-hidden="true">' + Icone.svg('baixar') + '</span>' +
+      '</a>';
+    }).join('') + '</div>';
   }
 
   async function abrir(el, ctx) {
     el.innerHTML = App.cabecalho('Documentos', 'Área do cliente') +
-      '<div class="card vazio"><div class="ico" aria-hidden="true">📄</div><p>Buscando os seus documentos…</p></div>';
+      '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('documentos') + '</div><p>Buscando os seus documentos…</p></div>';
 
     let dados;
     try {
@@ -28,27 +64,46 @@ const CliDocumentos = (() => {
       return;
     }
 
-    // A regra do banco já limita; o filtro aqui é a segunda tranca (e evita foto solta).
-    const docs = (dados.documentos || []).filter(d => PDFS.indexOf(d.tipo) >= 0);
+    const servicos = dados.servicos || [];
+    const concluidos = servicos.filter(s => s.etapa === 'concluido' || s.etapa === 'pago');
+    const orcamentos = servicos.filter(s => s.etapa === 'orcamento');
+    const drive = (dados.documentos || []).filter(d => d.url);
 
-    if (!docs.length) {
+    const partes = bloco('Serviços concluídos', concluidos, 'relatorio') +
+      bloco('Orçamentos', orcamentos, 'orcamento') +
+      blocoDrive(drive, servicos);
+
+    if (!partes) {
       el.innerHTML = App.cabecalho('Documentos', 'Área do cliente') +
-        App.vazio('📄', 'Nenhum documento ainda', 'Quando a NG concluir um serviço, o relatório em PDF aparece aqui.');
+        App.vazio('documentos', 'Nenhum documento ainda',
+          'Quando a NG concluir um serviço ou enviar um orçamento, ele aparece aqui.');
       return;
     }
 
-    el.innerHTML = App.cabecalho('Documentos', 'Área do cliente · ' + docs.length + ' documento' + (docs.length === 1 ? '' : 's')) +
-      '<div class="card lista">' + docs.map(d => {
-        const s = servicoDe(dados.servicos, d.servico_id) || {};
-        const data = App.dataBR(s.data || d.criado_em);
-        return '<a class="listaBt" href="' + esc(d.url) + '" target="_blank" rel="noopener">' +
-          '<span class="icone info" aria-hidden="true">📄</span>' +
-          '<span class="cresce"><b>' + esc(d.nome) + '</b>' +
-            '<span>' + esc([TIPO[d.tipo] || 'Documento', s.descricao, data].filter(Boolean).join(' · ')) + '</span></span>' +
-          '<span class="seta" aria-hidden="true">⬇️</span>' +
-        '</a>';
-      }).join('') + '</div>' +
-      '<p class="dica centro">Toque no documento para abrir o PDF no Google Drive.</p>';
+    const quantos = concluidos.length + orcamentos.length + drive.length;
+    el.innerHTML = App.cabecalho('Documentos', 'Área do cliente · ' + quantos + ' documento' + (quantos === 1 ? '' : 's')) +
+      partes +
+      '<div id="dMsg" class="msg hide" role="alert"></div>' +
+      '<p class="dica centro">Toque em "Ver relatório" ou "Ver orçamento" para abrir a impressão. ' +
+        'No celular, escolha "Salvar como PDF" para guardar.</p>';
+
+    const msg = el.querySelector('#dMsg');
+    el.querySelectorAll('[data-doc]').forEach(b => b.addEventListener('click', async () => {
+      const rotulo = b.querySelector('.miniBt');
+      const antes = rotulo ? rotulo.textContent : '';
+      b.disabled = true;
+      if (rotulo) rotulo.textContent = 'Montando…';
+      msg.className = 'msg hide';
+      try {
+        await Docs.ver(b.dataset.doc, b.dataset.id);
+      } catch (e) {
+        msg.textContent = e.message || 'Não deu para montar o documento.';
+        msg.className = 'msg err';
+      } finally {
+        b.disabled = false;
+        if (rotulo) rotulo.textContent = antes;
+      }
+    }));
   }
 
   App.registrar({
