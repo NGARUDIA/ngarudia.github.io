@@ -448,7 +448,24 @@ select:focus { outline: none; border-color: var(--azul); box-shadow: 0 0 0 4px #
 
 .itemOrc { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .itemOrc .desc { flex: 1; min-width: 0; }
+.itemOrcDesc { position: relative; flex: 1; min-width: 0; }
+.itemOrcDesc .desc { width: 100%; }
 .itemOrc .num { width: 105px; flex: none; }
+/* Lista de preços sugeridos: fica por cima do item seguinte, sem empurrar o formulário. */
+.sugestoes {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20;
+  background: var(--cartao); border: 1px solid var(--linha); border-radius: 12px;
+  box-shadow: 0 10px 30px #0003; overflow: hidden;
+}
+.sugBt {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  width: 100%; padding: 10px 12px; text-align: left;
+  border-top: 1px solid var(--linha); background: var(--cartao);
+}
+.sugBt:first-child { border-top: 0; }
+.sugBt b { font-size: 13.5px; color: var(--grafite); font-weight: 600; }
+.sugBt span { font-size: 12.5px; color: var(--suave); white-space: nowrap; }
+.sugBt:hover { background: var(--azul-bg); }
 .itemOrc .itemX { width: 40px; height: 40px; flex: none; border-radius: 10px; color: var(--vermelho); background: var(--vermelho-bg); }
 .total { text-align: right; font-weight: 700; color: var(--grafite); margin: 4px 0 12px; }
 .etapaBt { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
@@ -836,9 +853,241 @@ body.roletaAberta { overflow: hidden; }
 #telaLogin .lnk:hover { background: var(--azul-bg); }
 html[data-tema="escuro"] #telaLogin .lnk { color: var(--azul); }
 
-/* Cinco itens no menu (o último é "Ver o site"): não quebra no celular. */
+/* Seis itens no menu do escritório (o último é "Ver o site"): não quebra no celular. */
 .menuBaixo button { white-space: nowrap; }
 @media (max-width: 600px) {
   .menuBaixo { padding-left: 2px; padding-right: 2px; }
-  .menuBaixo button { padding: 5px 6px; font-size: 10px; }
+  .menuBaixo button { padding: 5px 4px; font-size: 9.5px; }
+}
+@media (max-width: 360px) {
+  .menuBaixo button { padding: 5px 2px; font-size: 8.8px; }
+  .menuBaixo button i .ico { width: 20px; height: 20px; }
+}
+
+/* =====================================================================================
+   CONFIGURAÇÕES (tarefa 12): as 5 abas, a equipe, o editor de checklists, os preços e
+   as cláusulas. Tudo no mesmo visual das outras telas (cartões, ícones de linha e tema).
+   ===================================================================================== */
+.cfgAbas {
+  display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 6px; margin-bottom: 6px;
+  scrollbar-width: none;
+}
+.cfgAbas::-webkit-scrollbar { display: none; }
+.cfgAbas button {
+  flex: none; display: inline-flex; align-items: center; gap: 6px;
+  padding: 9px 12px; border-radius: 99px; white-space: nowrap;
+  background: var(--cartao); color: var(--suave); font-size: 13px; font-weight: 600;
+  border: 1px solid var(--linha); box-shadow: var(--sombra);
+}
+.cfgAbas button.on { background: var(--azul-bg); color: var(--azul-esc); border-color: transparent; }
+.cfgAbas .ico { width: 17px; height: 17px; }
+html[data-tema="escuro"] .cfgAbas button.on { color: var(--azul); }
+
+.cfgStatus { border-radius: 12px; padding: 8px 12px; margin: 0 0 10px; font-size: 13px; }
+.cfgStatus.ok { background: var(--verde-bg); color: var(--verde); }
+.cfgStatus.err { background: var(--vermelho-bg); color: var(--vermelho); }
+
+.cfgRecado {
+  display: flex; align-items: center; gap: 6px;
+  background: var(--azul-bg); color: var(--azul-esc);
+  padding: 9px 12px; border-radius: 12px; margin: 0 0 12px;
+}
+.cfgRecado .ico { width: 16px; height: 16px; }
+html[data-tema="escuro"] .cfgRecado { color: var(--azul); }
+
+.cfgValidade {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; padding: 13px 12px; border-radius: 12px;
+  border: 1px solid var(--linha); background: var(--fundo);
+  color: var(--texto); font: inherit; font-size: 16px; text-align: left;
+}
+.cfgValidade .ico { width: 18px; height: 18px; color: var(--suave); }
+
+.cfgLogoCard { text-align: center; }
+.cfgLogo {
+  display: block; max-width: 220px; max-height: 110px;
+  margin: 0 auto 12px; object-fit: contain;
+}
+.cfgLogoVazio {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  color: var(--suave); padding: 16px; margin-bottom: 8px;
+  border: 1px dashed var(--linha); border-radius: 14px;
+}
+.cfgLogoVazio .ico { width: 28px; height: 28px; }
+
+.cfgPassos { background: var(--fundo); border-radius: 14px; padding: 10px 14px; margin: 8px 0; }
+.cfgPassos p { margin: 6px 0; font-size: 14px; }
+
+.cfgPessoa {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 12px 2px; border-top: 1px solid var(--linha);
+}
+.cfgPessoa:first-child { border-top: 0; }
+.cfgPessoa .cresce { min-width: 150px; }
+.cfgPessoa .miniBt { margin: 0; }
+.cfgOff { opacity: .58; }
+
+.cfgTipos {
+  display: flex; gap: 6px; overflow-x: auto; margin: 2px 0 10px; padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.cfgTipos::-webkit-scrollbar { display: none; }
+.cfgTipos button {
+  flex: none; white-space: nowrap; padding: 8px 12px; border-radius: 99px;
+  background: var(--cartao); border: 1px solid var(--linha); color: var(--suave);
+  font-size: 13px; font-weight: 600; box-shadow: var(--sombra);
+}
+.cfgTipos button.on { background: var(--azul-bg); color: var(--azul-esc); border-color: transparent; }
+.cfgTipos .cfgTipoNovo { color: var(--azul-esc); border-style: dashed; }
+html[data-tema="escuro"] .cfgTipos button.on,
+html[data-tema="escuro"] .cfgTipos .cfgTipoNovo { color: var(--azul); }
+
+.cfgTipoCab { display: flex; align-items: center; gap: 10px; margin: 4px 2px 10px; }
+.cfgTipoCab b { display: block; color: var(--grafite); font-size: 17px; }
+.cfgTipoCab span { display: block; color: var(--suave); font-size: 12.5px; }
+.cfgTipoCab .bt { width: auto; padding: 10px 14px; font-size: 13px; margin: 0; }
+
+.cfgGrupo { margin-bottom: 14px; }
+.cfgGrupoCab { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 4px; }
+.cfgGrupoCab b { font-size: 12px; font-weight: 700; color: var(--azul-esc); text-transform: uppercase; letter-spacing: .04em; }
+.cfgGrupoCab .miniBt { padding: 6px 10px; font-size: 12px; }
+html[data-tema="escuro"] .cfgGrupoCab b { color: var(--azul); }
+
+.cfgItem {
+  display: flex; align-items: flex-start; gap: 6px;
+  background: var(--cartao); border-radius: 14px; box-shadow: var(--sombra);
+  padding: 10px 10px 10px 6px; margin-bottom: 8px;
+}
+.cfgSetas { display: flex; flex-direction: column; gap: 2px; flex: none; }
+.cfgSeta {
+  width: 30px; height: 30px; display: grid; place-items: center;
+  border-radius: 8px; color: var(--azul-esc); background: var(--azul-bg);
+}
+.cfgSeta .ico { width: 15px; height: 15px; }
+.cfgSeta:disabled { opacity: .35; }
+html[data-tema="escuro"] .cfgSeta { color: var(--azul); }
+.cfgItemCorpo { flex: 1; min-width: 0; }
+.cfgItemTexto { min-height: 44px; padding: 9px 10px; font-size: 14px; }
+.cfgItemLinha { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.cfgMini { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--suave); margin: 0; }
+.cfgMini select, .cfgMini input { padding: 8px 9px; font-size: 14px; border-radius: 10px; }
+.cfgMini select { min-width: 130px; }
+.cfgAtivo {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13px; color: var(--texto); margin: 0 0 8px; font-weight: 600;
+}
+.cfgAtivo input { width: auto; padding: 0; margin: 0; flex: none; }
+.cfgItem > .itemX { width: 36px; height: 36px; margin-top: 2px; }
+
+.cfgPreco { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linha); }
+.cfgPreco:first-child { border-top: 0; }
+.cfgPrecoNome { flex: 1; min-width: 0; }
+.cfgPrecoValor { width: 110px; flex: none; text-align: right; }
+.cfgPreco .itemX { width: 38px; height: 38px; flex: none; }
+
+.cfgClausula { padding: 12px 14px; }
+.cfgClausulaTopo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cfgClausulaTitulo { flex: 1; min-width: 150px; font-weight: 600; }
+.cfgClausulaTopo .cfgAtivo { margin: 0; }
+.cfgSetasHorizontal { display: flex; gap: 2px; }
+.cfgSetasHorizontal .cfgSeta { width: 32px; height: 32px; }
+.cfgClausulaTexto { min-height: 80px; margin-top: 8px; }
+
+@media (max-width: 600px) {
+  .cfgAbas button { padding: 8px 10px; font-size: 12px; }
+  .cfgAbas button .ico { width: 15px; height: 15px; }
+  .cfgTipoCab { flex-wrap: wrap; }
+  .cfgItem { padding: 8px 8px 8px 4px; }
+  .cfgItemLinha { gap: 6px; }
+  .cfgMini { flex: 1; min-width: 120px; }
+  .cfgMini select { min-width: 0; width: 100%; }
+  .cfgPreco { flex-wrap: wrap; }
+  .cfgPrecoNome { flex: 1 1 100%; }
+  .cfgPrecoValor { width: 100px; }
+}
+
+/* ===================== FINANCEIRO (tarefa 13) ===================== */
+.finTopo { padding: 14px 16px 16px; }
+.finMes { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.finMes b { font-size: 17px; color: var(--grafite); text-transform: capitalize; }
+.finMes button {
+  width: 42px; height: 42px; flex: none; border-radius: 12px;
+  display: grid; place-items: center;
+  background: var(--fundo); color: var(--azul-esc);
+}
+.finMes button:hover { background: var(--azul-bg); }
+.finMes button .ico { width: 20px; height: 20px; }
+.finOlhoLinha { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.finOlhoLinha span { font-size: 12px; color: var(--suave); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.finOlho {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 10px; border-radius: 10px;
+  color: var(--azul-esc); background: var(--azul-bg); font-size: 13px; font-weight: 600;
+}
+.finOlho .ico { width: 17px; height: 17px; }
+.finKpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-top: 10px; }
+.finKpi { background: var(--fundo); border-radius: 14px; padding: 11px 12px; min-width: 0; }
+.finKpi span { display: block; font-size: 12px; color: var(--suave); }
+.finKpi b { display: block; font-size: 17px; color: var(--grafite); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.finKpi.ent b { color: var(--verde); }
+.finKpi.sai b { color: var(--vermelho); }
+.finAcoes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.finAcoes .bt { margin: 0; padding: 16px; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.finAcoes .bt .ico { width: 21px; height: 21px; }
+.finEnt { background: var(--verde); color: #fff; box-shadow: 0 8px 20px #0f6e5640; }
+.finSai { background: var(--vermelho); color: #fff; box-shadow: 0 8px 20px #a32d2d40; }
+.finSec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 16px 4px 6px; }
+.finSec h3 { font-size: 12.5px; color: var(--azul-esc); text-transform: uppercase; letter-spacing: .05em; }
+.finSec span { font-size: 12.5px; color: var(--suave); font-weight: 600; }
+.finLista { padding: 4px 14px; }
+.finItem {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  text-align: left; padding: 11px 0; border-top: 1px solid var(--linha);
+}
+.finLista > .finItem:first-child { border-top: 0; }
+.finItem .finIco {
+  width: 34px; height: 34px; flex: none; border-radius: 11px;
+  display: grid; place-items: center;
+}
+.finIco .ico { width: 18px; height: 18px; }
+.finIco.ent { background: var(--verde-bg); color: var(--verde); }
+.finIco.sai { background: var(--vermelho-bg); color: var(--vermelho); }
+.finItem .cresce { min-width: 0; }
+.finItem .cresce b { display: block; font-size: 14px; color: var(--grafite); }
+.finItem .cresce span { display: block; color: var(--suave); font-size: 12px; }
+.finValor { font-weight: 700; white-space: nowrap; color: var(--grafite); font-size: 14px; }
+.finValor.ent { color: var(--verde); }
+.finValor.sai { color: var(--vermelho); }
+.finItem.atrasado .finValor { color: var(--vermelho); }
+.finItem .selo { flex: none; }
+.finVazio { margin: 0; padding: 12px 0; color: var(--suave); font-size: 13px; }
+.finSeg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 4px; }
+.finSeg button {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 12px 10px; border-radius: 12px;
+  border: 1px solid var(--linha); background: var(--fundo); color: var(--suave);
+  font-weight: 600;
+}
+.finSeg button .ico { width: 18px; height: 18px; }
+.finSeg button.on.ent { background: var(--verde-bg); color: var(--verde); border-color: transparent; }
+.finSeg button.on.sai { background: var(--vermelho-bg); color: var(--vermelho); border-color: transparent; }
+.finAcoes2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.finAcoes2 .bt { margin: 0; }
+.finExcluir { color: var(--vermelho); background: var(--vermelho-bg); box-shadow: none; margin-top: 10px; }
+
+/* PIX (tarefa 13) */
+.pixCaixa { text-align: center; margin: 6px 0 10px; }
+.pixCaixa img {
+  width: 190px; height: 190px; max-width: 100%;
+  image-rendering: pixelated; background: #fff;
+  border: 1px solid var(--linha); border-radius: 12px; padding: 6px;
+}
+.pixValor { font-size: 26px; font-weight: 800; color: var(--grafite); margin: 8px 0 0; }
+.pixCod { min-height: 86px; font-size: 12px; line-height: 1.4; }
+
+@media (max-width: 600px) {
+  .finKpi b { font-size: 15.5px; }
+  .finItem { flex-wrap: wrap; }
+  .finItem .finValor { margin-left: 44px; }
+  .finItem .selo { margin-left: 0; }
 }

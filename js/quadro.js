@@ -24,7 +24,7 @@ const Quadro = (() => {
   const FORMAS = ['PIX', 'Dinheiro', 'Cartão', 'Transferência', 'Boleto'];
   const DICA_ITEM = '<p class="dica">Nenhum item ainda. O orçamento pode ficar só com a descrição.</p>';
 
-  let dados = null;      // { servicos, clientes, aparelhos, equipe }
+  let dados = null;      // { servicos, clientes, aparelhos, equipe, documentos, precos }
   let busca = '';
   let elAtual = null;
   let arrastando = null;
@@ -203,6 +203,8 @@ const Quadro = (() => {
       '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('quadro') + '</div><p>Buscando os serviços…</p></div>';
     try {
       dados = await BD.quadroDados();
+      // Preços sugeridos são um extra: se o sql/13 ainda não rodou, o quadro funciona sem eles.
+      try { dados.precos = await BD.precos(); } catch (e) { dados.precos = []; }
       desenhar(el);
     } catch (e) {
       erroTela(el, e.message || 'Não deu para buscar o quadro.');
@@ -254,9 +256,25 @@ const Quadro = (() => {
     };
   }
 
+  // Preços sugeridos (Configurações > Preços): a lista aparece enquanto digita e o toque
+  // preenche a descrição e o valor. Sem preço cadastrado, o item funciona como antes.
+  function sugestoesHTML(texto) {
+    const alvo = App.normaliza(texto).trim();
+    if (!alvo) return '';
+    return (dados.precos || [])
+      .filter(p => App.normaliza(p.servico).indexOf(alvo) >= 0)
+      .slice(0, 6)
+      .map(p => '<button type="button" class="sugBt" data-nome="' + esc(p.servico) + '" data-valor="' + esc(String(p.valor)) + '">' +
+        '<b>' + esc(p.servico) + '</b><span>' + esc(App.dinheiro(p.valor)) + '</span></button>')
+      .join('');
+  }
+
   function linhaItem(it) {
     return '<div class="itemOrc">' +
-      '<input class="desc" placeholder="O que é (ex.: capacitor)" value="' + esc(it.descricao) + '">' +
+      '<div class="itemOrcDesc">' +
+        '<input class="desc" placeholder="O que é (ex.: capacitor)" value="' + esc(it.descricao) + '">' +
+        '<div class="sugestoes hide"></div>' +
+      '</div>' +
       '<input class="num" inputmode="decimal" placeholder="0,00" value="' + esc(numeroTexto(it.valor)) + '">' +
       '<button type="button" class="itemX" title="Tirar este item" aria-label="Tirar este item">' + Icone.svg('fechar') + '</button>' +
     '</div>';
@@ -265,7 +283,10 @@ const Quadro = (() => {
   function htmlServico(s) {
     const cli = clienteDe(s.cliente_id) || {};
     const aps = (s.aparelhos || []).map(aparelhoDe).filter(Boolean);
-    const tecnicos = (dados.equipe || []).filter(p => p.papel === 'tecnico');
+    // Só técnico ativo entra na escolha. O que já está no serviço continua aparecendo
+    // (mesmo desativado), para o histórico não perder o nome dele.
+    const tecnicos = (dados.equipe || []).filter(p =>
+      p.papel === 'tecnico' && (p.ativo !== false || p.id === s.tecnico_id));
     const contato = [s.contato_nome, s.contato_telefone].filter(Boolean).join(' · ');
     const origem = ORIGEM[s.origem] || s.origem || '';
     const docs = (dados.documentos || []).filter(d => d.servico_id === s.id);
@@ -279,7 +300,8 @@ const Quadro = (() => {
         '<div><label for="sData">Data</label><input id="sData" type="date" value="' + esc(s.data || '') + '"></div>' +
         '<div><label for="sTec">Técnico</label><select id="sTec">' +
           '<option value="">— sem técnico —</option>' +
-          tecnicos.map(p => '<option value="' + esc(p.id) + '"' + (p.id === s.tecnico_id ? ' selected' : '') + '>' + esc(p.nome) + '</option>').join('') +
+          tecnicos.map(p => '<option value="' + esc(p.id) + '"' + (p.id === s.tecnico_id ? ' selected' : '') + '>' +
+            esc(p.nome) + (p.ativo === false ? ' (desativado)' : '') + '</option>').join('') +
         '</select></div>' +
       '</div>' +
       '<div class="rot">Orçamento</div>' +
@@ -306,6 +328,13 @@ const Quadro = (() => {
         '<button type="button" class="bt sec2" id="sRelatorio">' + Icone.svg('documento') + ' Relatório</button>' +
         '<button type="button" class="bt sec2" id="sOrcamento">' + Icone.svg('orcamento') + ' Orçamento</button>' +
       '</div>' +
+      (s.etapa === 'concluido'
+        ? '<div class="rot">Recebimento</div>' +
+          '<button type="button" class="bt pri" id="sPago">' + Icone.svg('ok') + ' Recebi · marcar como Pago</button>' +
+          '<p class="dica">' + (valorItens(s.itens) > 0
+            ? 'Cria a entrada de ' + esc(App.dinheiro(valorItens(s.itens))) + ' no Financeiro.'
+            : 'Este serviço não tem itens com valor: só marca como Pago, sem entrada no Financeiro.') + '</p>'
+        : '') +
       '<label for="sForma">Forma de pagamento (recibo)</label>' +
       '<select id="sForma">' +
         '<option value="">— escrever à mão —</option>' +
@@ -333,8 +362,38 @@ const Quadro = (() => {
     }
     pintaItens();
 
-    itensEl.addEventListener('input', total);
+    // Mostra a lista de preços enquanto digita o nome do item.
+    function mostrarSugestoes(inp) {
+      const box = inp.parentNode.querySelector('.sugestoes');
+      if (!box) return;
+      const html = sugestoesHTML(inp.value);
+      box.innerHTML = html;
+      box.classList.toggle('hide', !html);
+    }
+    itensEl.addEventListener('input', ev => {
+      if (ev.target.classList.contains('desc')) mostrarSugestoes(ev.target);
+      total();
+    });
+    itensEl.addEventListener('focusin', ev => {
+      if (ev.target.classList.contains('desc')) mostrarSugestoes(ev.target);
+    });
+    itensEl.addEventListener('focusout', ev => {
+      if (!ev.target.classList.contains('desc')) return;
+      const box = ev.target.parentNode.querySelector('.sugestoes');
+      // Espera o clique na sugestão acontecer antes de esconder.
+      setTimeout(() => { if (box) box.classList.add('hide'); }, 160);
+    });
     itensEl.addEventListener('click', ev => {
+      const sug = ev.target.closest('.sugBt');
+      if (sug) {
+        const linha = sug.closest('.itemOrc');
+        linha.querySelector('.desc').value = sug.dataset.nome;
+        linha.querySelector('.num').value = String(Number(sug.dataset.valor) || 0).replace('.', ',');
+        const box = linha.querySelector('.sugestoes');
+        if (box) { box.innerHTML = ''; box.classList.add('hide'); }
+        total();
+        return;
+      }
       const x = ev.target.closest('.itemX');
       if (!x) return;
       x.closest('.itemOrc').remove();
@@ -406,6 +465,17 @@ const Quadro = (() => {
     j.el.querySelector('#sRelatorio').addEventListener('click', () => documento('relatorio'));
     j.el.querySelector('#sOrcamento').addEventListener('click', () => documento('orcamento'));
     j.el.querySelector('#sRecibo').addEventListener('click', () => documento('recibo'));
+
+    // "Recebi": o serviço concluído vira Pago e a entrada é criada no Financeiro.
+    // A função do banco não deixa duplicar se o mesmo serviço for marcado duas vezes.
+    const bPago = j.el.querySelector('#sPago');
+    if (bPago) bPago.addEventListener('click', () => comBotoes(async () => {
+      const r = await BD.servicoPago(s.id);
+      j.fechar();
+      await recarregar();
+      aviso('Serviço de ' + ((clienteDe(s.cliente_id) || {}).nome || 'cliente') + ' marcado como Pago.' +
+        (r && r.entrada ? ' A entrada foi criada no Financeiro.' : ''), 'ok');
+    }));
   }
 
   // ---------- novo serviço ----------
@@ -414,7 +484,7 @@ const Quadro = (() => {
       aviso('Cadastre um cliente antes de abrir serviço (menu Clientes).', 'err');
       return;
     }
-    const tecnicos = (dados.equipe || []).filter(p => p.papel === 'tecnico');
+    const tecnicos = (dados.equipe || []).filter(p => p.papel === 'tecnico' && p.ativo !== false);
     const j = App.janela(
       '<h2>Novo serviço</h2>' +
       '<label for="nCli">Cliente</label><select id="nCli">' +

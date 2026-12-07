@@ -17,7 +17,8 @@ const App = (() => {
       { id: 'quadro', titulo: 'Quadro', ico: 'quadro' },
       { id: 'clientes', titulo: 'Clientes', ico: 'clientes' },
       { id: 'aparelhos', titulo: 'Aparelhos', ico: 'aparelhos' },
-      { id: 'dinheiro', titulo: 'Dinheiro', ico: 'dinheiro' }
+      { id: 'dinheiro', titulo: 'Dinheiro', ico: 'dinheiro' },
+      { id: 'config', titulo: 'Configurações', ico: 'config' }
     ],
     tecnico: [
       { id: 'hoje', titulo: 'Hoje', ico: 'hoje' },

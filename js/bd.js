@@ -33,6 +33,7 @@ const BD = (() => {
     let txt = m;
     if (/invalid login credentials/i.test(m)) txt = 'Usuário ou senha incorretos.';
     else if (/rate limit|too many/i.test(m)) txt = 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.';
+    else if (/duplicate key|unique constraint/i.test(m)) txt = 'Já existe um cadastro com esse nome. Confira a lista e escolha outro.';
     else if (/failed to fetch|networkerror|load failed/i.test(m)) txt = 'Sem conexão com o banco. Confira a internet e tente de novo.';
     else if (/jwt expired|invalid jwt|session.*(missing|not found)/i.test(m)) txt = 'Sua sessão venceu. Entre de novo.';
     const erro = new Error(txt);
@@ -237,11 +238,191 @@ const BD = (() => {
   async function empresa() {
     precisa();
     const { data, error } = await cli.from('empresa')
-      .select('nome,cnpj,telefone,whatsapp,email,endereco,instagram,pix,logo_url,rodape,validade_orcamento,condicoes')
+      .select('nome,cnpj,telefone,whatsapp,email,endereco,instagram,pix,pix_cidade,whatsapp_contador,logo_url,rodape,validade_orcamento,condicoes')
       .eq('id', 1)
       .maybeSingle();
     if (error) throw traduz(error);
     return data || null;
+  }
+
+  // Salva só os campos que vieram (a tela Configurações manda um pedaço por vez).
+  async function empresaSalvar(campos) {
+    precisa();
+    const permitidos = ['nome', 'cnpj', 'telefone', 'whatsapp', 'email', 'endereco', 'instagram',
+      'pix', 'pix_cidade', 'whatsapp_contador', 'logo_url', 'rodape', 'validade_orcamento', 'condicoes'];
+    const limpos = {};
+    permitidos.forEach(k => {
+      if (Object.prototype.hasOwnProperty.call(campos || {}, k)) limpos[k] = campos[k];
+    });
+    if (Object.prototype.hasOwnProperty.call(limpos, 'nome')) limpos.nome = String(limpos.nome || '').trim();
+    if (Object.prototype.hasOwnProperty.call(limpos, 'validade_orcamento')) {
+      limpos.validade_orcamento = Number(limpos.validade_orcamento) || 7;
+    }
+    const { data, error } = await cli.from('empresa').update(limpos).eq('id', 1).select('id').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para salvar os dados da empresa. Confira se você está no escritório.');
+    return data;
+  }
+
+  // ---------- Configurações: equipe, preços, cláusulas e checklists (tarefa 12) ----------
+  async function equipe() {
+    precisa();
+    const { data, error } = await cli.from('pessoas')
+      .select('id,nome,usuario,papel,ativo,auth_id,trocar_senha')
+      .in('papel', ['escritorio', 'tecnico'])
+      .order('papel')
+      .order('nome');
+    if (error) throw traduz(error);
+    return data || [];
+  }
+
+  async function equipeNova(d) {
+    precisa();
+    const { data, error } = await cli.rpc('equipe_nova', {
+      p_nome: String(d.nome || '').trim(),
+      p_usuario: String(d.usuario || '').trim().toLowerCase(),
+      p_papel: d.papel
+    });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  async function equipeAtivar(id, ativo) {
+    precisa();
+    const { data, error } = await cli.rpc('equipe_ativar', { p_id: id, p_ativo: !!ativo });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  async function precos() {
+    precisa();
+    const { data, error } = await cli.from('precos')
+      .select('id,servico,valor,ordem')
+      .order('ordem')
+      .order('servico');
+    if (error) throw traduz(error);
+    return data || [];
+  }
+
+  async function precoSalvar(d) {
+    precisa();
+    const campos = {
+      servico: String(d.servico || '').trim(),
+      valor: Number(d.valor) || 0
+    };
+    if (d.ordem !== undefined && d.ordem !== null) campos.ordem = Number(d.ordem) || 0;
+    const q = d.id
+      ? cli.from('precos').update(campos).eq('id', d.id)
+      : cli.from('precos').insert(campos);
+    const { data, error } = await q.select('id').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para salvar o preço. Confira se você está no escritório.');
+    return data;
+  }
+
+  async function precoExcluir(id) {
+    precisa();
+    const { data, error } = await cli.from('precos').delete().eq('id', id).select('id').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para apagar o preço. Atualize a tela.');
+    return data;
+  }
+
+  async function clausulas() {
+    precisa();
+    const { data, error } = await cli.from('clausulas')
+      .select('id,ordem,titulo,texto,ativo')
+      .order('ordem')
+      .order('id');
+    if (error) throw traduz(error);
+    return data || [];
+  }
+
+  async function clausulaSalvar(d) {
+    precisa();
+    const campos = {
+      ordem: Number(d.ordem) || 0,
+      titulo: String(d.titulo || '').trim(),
+      texto: String(d.texto || '').trim(),
+      ativo: d.ativo !== false
+    };
+    const q = d.id
+      ? cli.from('clausulas').update(campos).eq('id', d.id)
+      : cli.from('clausulas').insert(campos);
+    const { data, error } = await q.select('id').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para salvar a cláusula. Confira se você está no escritório.');
+    return data;
+  }
+
+  async function clausulaExcluir(id) {
+    precisa();
+    const { data, error } = await cli.from('clausulas').delete().eq('id', id).select('id').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para apagar a cláusula. Atualize a tela.');
+    return data;
+  }
+
+  async function tiposChecklist() {
+    precisa();
+    const { data, error } = await cli.from('tipos_checklist')
+      .select('nome,ordem')
+      .order('ordem')
+      .order('nome');
+    if (error) throw traduz(error);
+    return data || [];
+  }
+
+  async function tipoChecklistCriar(nome) {
+    precisa();
+    const { data, error } = await cli.from('tipos_checklist')
+      .insert({ nome: String(nome || '').trim(), ordem: 100 })
+      .select('nome,ordem')
+      .maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para criar o tipo de checklist.');
+    return data;
+  }
+
+  async function modelosTodos() {
+    precisa();
+    const { data, error } = await cli.from('modelos')
+      .select('id,modelo,ordem,grupo,item,tipo_resposta,unidade,periodicidade,ativo')
+      .order('modelo')
+      .order('ordem')
+      .order('id');
+    if (error) throw traduz(error);
+    return data || [];
+  }
+
+  async function modeloSalvar(d) {
+    precisa();
+    const campos = {
+      modelo: String(d.modelo || '').trim(),
+      ordem: Number(d.ordem) || 1,
+      grupo: String(d.grupo || '').trim(),
+      item: String(d.item || '').trim(),
+      tipo_resposta: d.tipo_resposta,
+      unidade: d.unidade ? String(d.unidade).trim() : null,
+      periodicidade: d.periodicidade,
+      ativo: d.ativo !== false
+    };
+    const q = d.id
+      ? cli.from('modelos').update(campos).eq('id', d.id)
+      : cli.from('modelos').insert(campos);
+    const { data, error } = await q
+      .select('id,modelo,ordem,grupo,item,tipo_resposta,unidade,periodicidade,ativo')
+      .maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para salvar o item do checklist. Confira se você está no escritório.');
+    return data;
+  }
+
+  async function checklistItemExcluir(id) {
+    precisa();
+    const { data, error } = await cli.rpc('checklist_item_excluir', { p_id: id });
+    if (error) throw traduz(error);
+    return data;
   }
 
   // ---------- Clientes (escritório) ----------
@@ -279,7 +460,7 @@ const BD = (() => {
       cli.from('v_aparelho_situacao')
         .select('id,codigo,cliente_id,cliente,tipo,local,proxima,situacao')
         .order('codigo'),
-      cli.from('pessoas').select('id,nome,papel').in('papel', ['escritorio', 'tecnico']).order('nome'),
+      cli.from('pessoas').select('id,nome,papel,ativo').in('papel', ['escritorio', 'tecnico']).order('nome'),
       // Relatório, fotos e assinatura que o técnico mandou (aparecem na janela do serviço).
       cli.from('documentos').select('id,servico_id,tipo,nome,url,criado_em').order('criado_em')
     ]);
@@ -373,6 +554,105 @@ const BD = (() => {
       .order('codigo');
     if (error) throw traduz(error);
     return data || [];
+  }
+
+  // ---------- Financeiro (tarefa 13) ----------
+  // A RLS de "dinheiro" deixa só o escritório ler e gravar. Aqui a tela pede o mês e recebe
+  // também o que ficou em aberto de meses anteriores, para nada esquecido sumir da lista.
+  const CAMPOS_DINHEIRO = 'id,tipo,dia,descricao,valor,categoria,pago,forma_pagamento,' +
+    'conta_fixa,conta_fixa_pai,servico_id';
+
+  function ultimoDiaDoMes(ano, mes) {
+    // Date.UTC(ano, mes, 0) = último dia do mês "mes" (1 a 12).
+    return new Date(Date.UTC(Number(ano), Number(mes), 0)).getUTCDate();
+  }
+
+  async function dinheiroMes(mes) {
+    precisa();
+    const m = /^(\d{4})-(\d{2})$/.exec(String(mes || ''));
+    if (!m) throw new Error('Mês inválido. Atualize a tela.');
+    const ini = m[1] + '-' + m[2] + '-01';
+    const fim = m[1] + '-' + m[2] + '-' + String(ultimoDiaDoMes(m[1], m[2])).padStart(2, '0');
+    const [doMes, abertos] = await Promise.all([
+      cli.from('dinheiro').select(CAMPOS_DINHEIRO).gte('dia', ini).lte('dia', fim).order('dia'),
+      cli.from('dinheiro').select(CAMPOS_DINHEIRO).eq('pago', false).lte('dia', fim).order('dia')
+    ]);
+    const erro = doMes.error || abertos.error;
+    if (erro) throw traduz(erro);
+    return { mes: mes, doMes: doMes.data || [], abertos: abertos.data || [] };
+  }
+
+  // Lançamentos de um período ("2026-12" ou "2026"), para o relatório do contador.
+  async function dinheiroPeriodo(periodo) {
+    precisa();
+    const p = String(periodo || '').trim();
+    if (!/^\d{4}(-\d{2})?$/.test(p)) throw new Error('Escolha o mês ou o ano do relatório.');
+    const anual = p.length === 4;
+    const ini = anual ? p + '-01-01' : p + '-01';
+    const fim = anual ? p + '-12-31'
+      : p + '-' + String(ultimoDiaDoMes(p.slice(0, 4), p.slice(5, 7))).padStart(2, '0');
+    const { data, error } = await cli.from('dinheiro')
+      .select(CAMPOS_DINHEIRO).gte('dia', ini).lte('dia', fim).order('dia');
+    if (error) throw traduz(error);
+    return data || [];
+  }
+
+  async function dinheiroSalvar(d) {
+    precisa();
+    const campos = {
+      tipo: d.tipo === 'saida' ? 'saida' : 'entrada',
+      dia: String(d.dia || '').slice(0, 10),
+      descricao: String(d.descricao || '').trim(),
+      valor: Number(d.valor) || 0,
+      categoria: d.categoria ? String(d.categoria).trim() : null,
+      forma_pagamento: d.forma_pagamento || null,
+      conta_fixa: !!d.conta_fixa
+    };
+    if (!campos.dia) throw new Error('Escolha a data do lançamento.');
+    if (campos.descricao.length < 2) throw new Error('Escreva a descrição do lançamento.');
+    if (!(campos.valor > 0)) throw new Error('O valor precisa ser maior que zero.');
+    const q = d.id
+      ? cli.from('dinheiro').update(campos).eq('id', d.id)
+      // Lançamento novo nasce em aberto; se a pessoa marcou pago, a função dinheiro_pagar
+      // confirma e cuida da conta fixa (assim a regra fica num lugar só).
+      : cli.from('dinheiro').insert(Object.assign(campos, { pago: false }));
+    const { data, error } = await q.select('id').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para salvar o lançamento. Confira se você está no escritório.');
+    return data;
+  }
+
+  async function dinheiroExcluir(id) {
+    precisa();
+    const { data, error } = await cli.from('dinheiro').delete().eq('id', id).select('id').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para excluir o lançamento. Atualize a tela.');
+    return data;
+  }
+
+  async function dinheiroPagar(id, pago) {
+    precisa();
+    const { data, error } = await cli.rpc('dinheiro_pagar', { p_id: id, p_pago: !!pago });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  async function servicoPago(servicoId) {
+    precisa();
+    const { data, error } = await cli.rpc('servico_pago', { p_servico: servicoId });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  // Cliente do serviço (nome e telefone) para a saudação e o WhatsApp do PIX.
+  async function clienteDoServico(servicoId) {
+    precisa();
+    const s = await cli.from('servicos').select('cliente_id').eq('id', servicoId).maybeSingle();
+    if (s.error) throw traduz(s.error);
+    if (!s.data) return null;
+    const c = await cli.from('clientes').select('id,nome,telefone').eq('id', s.data.cliente_id).maybeSingle();
+    if (c.error) throw traduz(c.error);
+    return c.data || null;
   }
 
   // ---------- Escritório: acesso do cliente ----------
@@ -590,10 +870,15 @@ const BD = (() => {
   return {
     cli, configurado, temLib, ajudanteLigado, emailDe, traduz, entrar, retomar, sair,
     qrResumo, qrChamado, aparelhoPorCodigo, codigoAparelho, servicosDoAparelho, aparelhosDoCliente, empresa,
+    empresaSalvar, equipe, equipeNova, equipeAtivar, precos, precoSalvar, precoExcluir,
+    clausulas, clausulaSalvar, clausulaExcluir, tiposChecklist, tipoChecklistCriar,
+    modelosTodos, modeloSalvar, checklistItemExcluir,
     siteDados, pedidoSite,
     etiquetasGerar, etiquetaVincular, etiquetasLivres, etiquetaDoAparelho,
     clientes, cliente, quadroDados, servicoCriar, servicoSalvar,
     clienteSalvar, aparelhoCriar, aparelhosTodos,
+    dinheiroMes, dinheiroPeriodo, dinheiroSalvar, dinheiroExcluir, dinheiroPagar,
+    servicoPago, clienteDoServico,
     pessoaDoCliente, usuariosTomados, pessoaCriarCliente,
     clienteArea, servicoAprovar, clienteChamadoCriar,
     agendaTecnico, tecnicoServico, tecnicoComecar, tecnicoConcluir, tecnicoResponder,
