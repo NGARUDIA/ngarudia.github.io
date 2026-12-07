@@ -123,6 +123,7 @@ const Qr = (() => {
   // Abre a página do QR. Se o resumo já foi buscado, reaproveita (botão Voltar).
   async function abrir(cod, jaTem) {
     codigo = String(cod || '').toUpperCase();
+    $('telaSite').classList.add('hide');
     $('telaLogin').classList.add('hide');
     $('telaApp').classList.add('hide');
     $('telaQr').classList.remove('hide');

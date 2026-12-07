@@ -751,9 +751,11 @@ html[data-tema="escuro"] .ckGrupo { color: var(--azul); }
 .med .ckRoleta .fraco { color: var(--suave); }
 
 /* Acabamento: números e cartões do escritório mais perto da prévia. */
+.kpis { gap: 12px; margin: 16px 0 20px; }
 .kpi { padding: 14px 16px; }
 .kpi b { font-size: 24px; }
-.busca input { padding: 12px 16px; border-radius: 14px; }
+.busca input { padding: 12px 16px; border-radius: 14px; background: var(--cartao); }
+.quadro { gap: 12px; }
 .tij { padding: 12px; margin-bottom: 10px; }
 .fab { width: 58px; height: 58px; border-radius: 20px; }
 
@@ -791,9 +793,11 @@ html[data-tema="escuro"] .ckGrupo { color: var(--azul); }
   position: relative; height: 280px; overflow-y: auto;
   scroll-snap-type: y mandatory; -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  padding: 120px 0; scrollbar-width: none; outline: none;
+  scrollbar-width: none; outline: none;
 }
 .roletaRoda::-webkit-scrollbar { display: none; }
+/* Espaços no começo e no fim: deixam o primeiro e o último valor no meio da roda. */
+.roletaEspaco { height: 120px; }
 .roletaItem {
   position: relative; z-index: 1; height: 40px;
   display: flex; align-items: center; justify-content: center;
@@ -819,5 +823,22 @@ body.roletaAberta { overflow: hidden; }
 
 /* Tela baixa: mostra 5 voltas (2 acima, 2 abaixo) para os botões não saírem da tela. */
 @media (max-height: 640px) {
-  .roletaRoda { height: 200px; padding: 80px 0; }
+  .roletaRoda { height: 200px; }
+  .roletaEspaco { height: 80px; }
+}
+
+/* =====================================================================================
+   SITE NA FRENTE E LOGIN COM RECADO (tarefa 11)
+   O site tem css próprio (site.css); aqui ficam só as peças do login e do menu que mudaram.
+   ===================================================================================== */
+.loginTitulo { text-align: center; font-weight: 700; font-size: 17px; color: var(--grafite); margin: 0 0 8px; }
+#telaLogin .lnk { color: var(--azul-esc); font-weight: 600; padding: 4px 8px; border-radius: 8px; min-height: 32px; }
+#telaLogin .lnk:hover { background: var(--azul-bg); }
+html[data-tema="escuro"] #telaLogin .lnk { color: var(--azul); }
+
+/* Cinco itens no menu (o último é "Ver o site"): não quebra no celular. */
+.menuBaixo button { white-space: nowrap; }
+@media (max-width: 600px) {
+  .menuBaixo { padding-left: 2px; padding-right: 2px; }
+  .menuBaixo button { padding: 5px 6px; font-size: 10px; }
 }

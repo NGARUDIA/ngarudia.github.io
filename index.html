@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- =====================================================================================
      index.html — a "casca" do app da NG (GitHub Pages).
+     O endereço abre no site da empresa; dali entram a Área da equipe (#entrar) e a
+     Área do cliente (#cliente). O QR do aparelho abre em #a/NG-0042.
      Só tem o esqueleto; o comportamento fica em js/ (um arquivo por assunto).
      Este arquivo é PÚBLICO: nada de chave secreta, ID de planilha ou dado de cliente.
      ===================================================================================== -->
@@ -8,16 +10,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>NG Ar Condicionado</title>
+<title>NG Ar Condicionado · Instalação, manutenção e PMOC em Uberlândia</title>
 <meta name="theme-color" content="#2f4656">
-<meta name="description" content="NG Ar Condicionado — serviços, aparelhos e clientes.">
+<meta name="description" content="Instalação, manutenção preventiva e corretiva de ar-condicionado e PMOC para empresas, clínicas, hospitais e residências em Uberlândia e região.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="NG">
-<link rel="icon" href="img/icone.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="img/icon-192.png">
+<meta property="og:image" content="img/logo-ng.png">
+<link rel="icon" href="img/logo-ng-simbolo.png" type="image/png">
+<link rel="apple-touch-icon" href="img/logo-ng-simbolo.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/site.css">
 <!-- Aplica o tema guardado ANTES de desenhar (senão pisca o tema claro). -->
 <script>
 try {
@@ -30,11 +34,238 @@ try {
 <body>
 <div id="carreg" class="hide"></div>
 
+<!-- ============================== SITE DA NG (a frente) ============================== -->
+<!-- O visual e os textos vieram do site antigo (NGARCL/site). Os dados de contato são
+     preenchidos por js/site.js a partir da função pública site_dados() do banco; sem
+     banco, ficam os textos que já estão aqui. -->
+<div id="telaSite">
+
+  <div class="siteTopo" id="siteTopo">
+    <div class="siteWrap siteTopoIn">
+      <a href="#inicio" class="siteLogo" aria-label="NG Ar Condicionado — início">
+        <img class="siteLogoClaro" src="img/logo-ng.png" alt="NG Ar Condicionado">
+        <img class="siteLogoEscuro" src="img/logo-ng-branco.png" alt="NG Ar Condicionado">
+      </a>
+      <nav class="siteNav" id="siteNav" aria-label="Seções do site">
+        <a href="#servicos">Serviços</a>
+        <a href="#pmoc">PMOC</a>
+        <a href="#como">Como trabalhamos</a>
+        <a href="#contato">Contato</a>
+        <button type="button" class="siteNavTema" data-tema-bt="texto">Tema escuro</button>
+      </nav>
+      <a class="siteBtn siteCont" href="#entrar" title="Área da equipe">
+        <span data-ico="cadeado"></span><span><span class="siteLongo">Área da </span>equipe</span>
+      </a>
+      <a class="siteBtn siteCont" href="#cliente" title="Área do cliente">
+        <span data-ico="eu"></span><span><span class="siteLongo">Área do </span>cliente</span>
+      </a>
+      <button type="button" class="siteTema" data-tema-bt aria-label="Trocar o tema"></button>
+      <button type="button" class="siteMenuBt" id="siteMenuBt" aria-label="Abrir menu" aria-expanded="false" aria-controls="siteNav">
+        <span data-ico="mais"></span>
+      </button>
+    </div>
+  </div>
+
+  <section class="siteHero" id="inicio">
+    <div class="siteWrap siteHeroIn">
+      <div>
+        <span class="siteRotulo">Uberlândia e região</span>
+        <h1>Ar-condicionado funcionando, <em>ambiente saudável</em> e PMOC em dia.</h1>
+        <p class="siteLead">Instalação, manutenção preventiva e corretiva para empresas, clínicas, hospitais, comércio e residências. Do split da sala ao chiller do hospital.</p>
+        <div class="siteAcoes">
+          <a class="siteBtn sitePrim" data-zap="Olá! Gostaria de um orçamento." href="#contato">
+            <span data-ico="whatsapp"></span>Pedir orçamento
+          </a>
+          <a class="siteBtn siteCont" href="#servicos">Ver serviços</a>
+        </div>
+        <div class="siteSelos">
+          <span><span data-ico="check"></span>PMOC conforme a Lei 13.589/2018</span>
+          <span><span data-ico="check"></span>Relatório técnico com fotos</span>
+          <span><span data-ico="check"></span>Plantão para clientes com contrato</span>
+        </div>
+      </div>
+      <div class="siteSimbolo">
+        <div class="siteBola">
+          <img class="siteBolaClaro" src="img/logo-ng-simbolo.png" alt="">
+          <img class="siteBolaEscuro" src="img/logo-ng-branco.png" alt="">
+        </div>
+        <div class="siteFlutua cf1"><b>Atendimento rápido</b>Em até 6 horas úteis para clientes com contrato de manutenção.</div>
+        <div class="siteFlutua cf2"><b>Ordem de serviço digital</b>Fotos de antes e depois e assinatura no local.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="servicos">
+    <div class="siteWrap">
+      <span class="siteRotulo">Serviços</span>
+      <h2 class="siteRevelar">O que a NG faz por você</h2>
+      <p class="siteLead siteRevelar">Equipe própria, ferramental completo e cada visita registrada em ordem de serviço.</p>
+      <div class="siteGrade">
+        <div class="siteServico siteRevelar">
+          <div class="siteIc"><span data-ico="arcondicionado"></span></div>
+          <h3>Instalação</h3>
+          <p>Split, piso-teto, cassete e equipamentos de grande porte, com infraestrutura, vácuo e teste de funcionamento.</p>
+        </div>
+        <div class="siteServico siteRevelar">
+          <div class="siteIc"><span data-ico="preventiva"></span></div>
+          <h3>Manutenção preventiva</h3>
+          <p>Limpeza de filtros, bandejas e drenos, medições elétricas e verificação de gás, no cronograma combinado.</p>
+        </div>
+        <div class="siteServico siteRevelar">
+          <div class="siteIc"><span data-ico="ferramenta"></span></div>
+          <h3>Manutenção corretiva</h3>
+          <p>Diagnóstico e conserto: vazamentos, falta de gás, compressor, placas, motores e bombas.</p>
+        </div>
+        <div class="siteServico siteRevelar">
+          <div class="siteIc"><span data-ico="checagem"></span></div>
+          <h3>PMOC</h3>
+          <p>Plano de Manutenção, Operação e Controle completo, com relação de máquinas, checklist e relatórios.</p>
+        </div>
+        <div class="siteServico siteRevelar">
+          <div class="siteIc"><span data-ico="gota"></span></div>
+          <h3>Higienização</h3>
+          <p>Limpeza completa das unidades interna e externa para melhorar a qualidade do ar e o rendimento.</p>
+        </div>
+        <div class="siteServico siteRevelar">
+          <div class="siteIc"><span data-ico="predio"></span></div>
+          <h3>Grande porte</h3>
+          <p>Split dutado (splitão), self contained e chiller, incluindo recuperação de bombas e motores, com justificativa técnica.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sitePmoc" id="pmoc">
+    <div class="siteWrap sitePmocIn">
+      <div>
+        <span class="siteRotulo">PMOC</span>
+        <h2>Sua empresa está em dia com o PMOC?</h2>
+        <p class="siteLead">A Lei 13.589/2018 exige o Plano de Manutenção, Operação e Controle em edifícios de uso público e coletivo que têm ar-condicionado. A NG cuida de tudo e deixa o plano pronto para a fiscalização.</p>
+        <a class="siteBtn sitePrim" data-zap="Olá! Quero saber sobre PMOC para minha empresa." href="#contato">Falar sobre PMOC</a>
+      </div>
+      <ul class="siteLista">
+        <li class="siteRevelar"><span data-ico="check"></span><div><b>Levantamento dos equipamentos</b>Relação de máquinas por setor, com marca, capacidade, modelo e série.</div></li>
+        <li class="siteRevelar"><span data-ico="check"></span><div><b>Cronograma de manutenção</b>Atividades mensais, bimestrais, trimestrais, semestrais e anuais.</div></li>
+        <li class="siteRevelar"><span data-ico="check"></span><div><b>Relatórios a cada visita</b>Checklist preenchido, fotos e sugestões de correção.</div></li>
+        <li class="siteRevelar"><span data-ico="check"></span><div><b>Responsável técnico</b>Acompanhamento técnico durante todo o contrato.</div></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="como">
+    <div class="siteWrap">
+      <span class="siteRotulo">Como trabalhamos</span>
+      <h2 class="siteRevelar">Simples do primeiro contato ao relatório</h2>
+      <div class="siteEtapas">
+        <div class="siteEtapa siteRevelar"><h3>Contato</h3><p>Você chama no WhatsApp, por telefone ou pelo formulário.</p></div>
+        <div class="siteEtapa siteRevelar"><h3>Visita e orçamento</h3><p>Avaliamos no local e enviamos o orçamento detalhado.</p></div>
+        <div class="siteEtapa siteRevelar"><h3>Execução</h3><p>Serviço com ordem de serviço, fotos de antes e depois e assinatura.</p></div>
+        <div class="siteEtapa siteRevelar"><h3>Acompanhamento</h3><p>Relatório técnico e lembrete da próxima manutenção.</p></div>
+      </div>
+      <div class="sitePublico siteRevelar">
+        <span>Hospitais e clínicas</span><span>Escritórios</span><span>Comércio</span>
+        <span>Indústria e logística</span><span>Escolas</span><span>Condomínios</span><span>Residências</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="siteChamada">
+    <div class="siteWrap">
+      <div class="siteChamadaCaixa siteRevelar">
+        <div><h2>Contrato de manutenção mensal</h2><div>Preventiva no cronograma, plantão para urgências e relatório todo mês.</div></div>
+        <a class="siteBtn sitePrim" data-zap="Olá! Quero um contrato de manutenção mensal." href="#contato">Quero um contrato</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="siteContato" id="contato">
+    <div class="siteWrap siteContatoIn">
+      <div>
+        <span class="siteRotulo">Contato</span>
+        <h2>Vamos conversar</h2>
+        <p class="siteLead">Responda pelo canal que for mais fácil para você.</p>
+        <div class="siteCanais">
+          <a class="siteCanal" data-zap="Olá!" href="#">
+            <span class="siteIc"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8-2.8-1.1-4.5-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1.1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.2z"/></svg></span>
+            <span><small>WhatsApp</small><b data-fone>(34) 99777-7533</b></span>
+          </a>
+          <a class="siteCanal" data-tel href="#">
+            <span class="siteIc"><span data-ico="telefone"></span></span>
+            <span><small>Telefone e plantão</small><b data-fone>(34) 99777-7533</b></span>
+          </a>
+          <a class="siteCanal" data-email href="#">
+            <span class="siteIc"><span data-ico="email"></span></span>
+            <span><small>E-mail</small><b data-email-txt>ngarcondicionado25@gmail.com</b></span>
+          </a>
+          <a class="siteCanal" data-mapa target="_blank" rel="noopener" href="#">
+            <span class="siteIc"><span data-ico="mapa"></span></span>
+            <span><small>Endereço</small><b data-end>Rua do Conde, 866, Pacaembu, Uberlândia/MG</b></span>
+          </a>
+          <a class="siteCanal" data-insta target="_blank" rel="noopener" href="#" style="display:none">
+            <span class="siteIc"><span data-ico="instagram"></span></span>
+            <span><small>Instagram</small><b></b></span>
+          </a>
+        </div>
+      </div>
+
+      <form class="siteOrc" id="siteOrc">
+        <h3>Pedir orçamento</h3>
+        <div id="mSite" class="msg hide siteMsg" role="alert"></div>
+        <div class="siteDois">
+          <label><span>Seu nome</span><input name="nome" autocomplete="name" required></label>
+          <label><span>Telefone</span><input name="tel" type="tel" inputmode="tel" autocomplete="tel"></label>
+        </div>
+        <div class="siteDois">
+          <label><span>Tipo de cliente</span>
+            <select name="tipo">
+              <option>Empresa</option><option>Residência</option><option>Clínica ou hospital</option>
+              <option>Condomínio</option><option>Outro</option>
+            </select>
+          </label>
+          <label><span>Serviço</span>
+            <select name="serv">
+              <option>Instalação</option><option>Manutenção preventiva</option><option>Manutenção corretiva</option>
+              <option>PMOC</option><option>Higienização</option><option>Contrato mensal</option><option>Outro</option>
+            </select>
+          </label>
+        </div>
+        <label><span>Conte um pouco (quantos aparelhos, cidade, urgência…)</span><textarea name="msg" maxlength="2000"></textarea></label>
+        <input class="siteArmadilha" name="empresa" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <button type="submit" class="siteBtn sitePrim" id="siteEnviar">Enviar pedido</button>
+      </form>
+    </div>
+  </section>
+
+  <div class="siteRodape">
+    <div class="siteWrap siteRodapeIn">
+      <div>
+        <img src="img/logo-ng-branco.png" alt="NG Ar Condicionado">
+        <p>Instalação, manutenção e PMOC de sistemas de ar-condicionado.</p>
+      </div>
+      <div>
+        <b data-site="nome">NG Ar Condicionado LTDA</b><br>
+        CNPJ <span data-cnpj>57.334.048/0001-53</span><br>
+        <span data-end>Rua do Conde, 866, Pacaembu, Uberlândia/MG</span>
+      </div>
+      <div class="siteRodapeLinks">
+        <a href="#entrar">Área da equipe</a><br>
+        <a href="#cliente">Área do cliente</a><br>
+        <a href="#contato">Contato</a>
+      </div>
+    </div>
+  </div>
+
+  <a class="siteZap" data-zap="Olá!" href="#" aria-label="WhatsApp">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8-2.8-1.1-4.5-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1.1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.2z"/></svg>
+  </a>
+</div>
+
 <!-- ============================== LOGIN ============================== -->
-<section id="telaLogin">
+<section id="telaLogin" class="hide">
   <div class="caixaLogin">
     <div class="card">
       <div class="marcaLogin"><span id="marcaLogin" class="ng-logo intro" data-marca data-txt="1" style="--size:.62"></span></div>
+      <p id="loginTitulo" class="loginTitulo hide"></p>
 
       <form id="fEntrar" autocomplete="on" novalidate>
         <div id="mEntrar" class="msg hide" role="alert"></div>
@@ -46,13 +277,14 @@ try {
           <button type="button" class="ver" data-ver="senha" title="Mostrar a senha" aria-label="Mostrar a senha"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
         </div>
         <button type="submit" class="cheio">Entrar</button>
-        <p class="dica centro">Esqueceu a senha? Fale com o escritório.</p>
+        <p id="loginDica" class="dica centro">Esqueceu a senha? Fale com o escritório.</p>
       </form>
     </div>
     <div class="rodapeLogin">
       <button type="button" class="lnk" data-tema-bt="texto">Tema escuro</button>
       <span class="versao" id="versao"></span>
     </div>
+    <p class="dica centro"><button type="button" class="lnk" id="bVerSite">Ver o site</button></p>
   </div>
 </section>
 
@@ -98,6 +330,7 @@ try {
 <script src="js/tema.js"></script>
 <script src="js/bd.js"></script>
 <script src="js/icones.js"></script>
+<script src="js/site.js"></script>
 <script src="js/app.js"></script>
 <script src="js/fila.js"></script>
 <script src="js/qrcode.js"></script>

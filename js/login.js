@@ -1,7 +1,14 @@
 /* =====================================================================================
-   login.js — a tela de login (usuário e senha) e a saída.
+   login.js — a tela de login (usuário e senha), a saída e os caminhos do endereço.
    A tela transforma "usuario" em "usuario@ng-ar.invalid" e entra pelo Supabase Auth (bd.js).
    Depois do login, o papel da pessoa decide a primeira tela (app.js).
+
+   Endereços (sem build, só o que vem depois do #):
+     #            → site da NG (a frente)
+     #entrar      → login da equipe (escritório e técnico)
+     #cliente     → login do cliente (com o recado "Use o usuário e a senha que a NG te passou")
+     #a/NG-0001   → página pública do QR, como sempre
+   Quem já está logado e abre o endereço cai direto na tela dele; "Ver o site" fica no menu.
    ===================================================================================== */
 const Login = (() => {
   const $ = id => document.getElementById(id);
@@ -9,6 +16,14 @@ const Login = (() => {
 
   const OLHO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   const OLHO_RISCADO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
+
+  // Que tela o endereço pede? '' = site; 'equipe' = #entrar; 'cliente' = #cliente.
+  function tipoDoHash() {
+    const h = String(location.hash || '').toLowerCase();
+    if (h === '#entrar') return 'equipe';
+    if (h === '#cliente') return 'cliente';
+    return '';
+  }
 
   function msg(txt, tipo) {
     const el = $('mEntrar');
@@ -49,8 +64,10 @@ const Login = (() => {
     }
   }
 
+  // Depois do login (ou de retomar a sessão): mostra o sistema na tela de sempre da pessoa.
   function abrir(c) {
     ctx = c;
+    $('telaSite').classList.add('hide');
     $('telaQr').classList.add('hide');
     $('telaLogin').classList.add('hide');
     $('telaApp').classList.remove('hide');
@@ -60,24 +77,55 @@ const Login = (() => {
   async function sair() {
     try { App.parar(); } catch (e) { /* fecha a câmera/tela atual, se houver */ }
     try { await BD.sair(); } catch (e) { /* sair nunca pode travar a tela */ }
-    volta('Você saiu do sistema.', 'info');
+    ctx = null;
+    App.verSite(); // "Sair" volta para o site, como no sistema antigo
   }
 
-  // Mostra a tela de login. Usada também pelo botão "Entrar" da página do QR.
-  function mostrarLogin(m, tipo) {
+  // Mostra a tela de login. "tipo" escolhe o recado: equipe, cliente ou nenhum (veio do QR).
+  function mostrarLogin(tipo, m, tipoMsg) {
+    const cliente = tipo === 'cliente';
+    $('telaSite').classList.add('hide');
     $('telaQr').classList.add('hide');
     $('telaApp').classList.add('hide');
     $('telaLogin').classList.remove('hide');
     $('senha').value = '';
-    msg(m || '', tipo);
+
+    const titulo = $('loginTitulo');
+    if (cliente || tipo === 'equipe') {
+      titulo.textContent = cliente ? 'Área do cliente' : 'Área da equipe';
+      titulo.classList.remove('hide');
+    } else {
+      titulo.textContent = '';
+      titulo.classList.add('hide');
+    }
+    $('loginDica').textContent = cliente
+      ? 'Use o usuário e a senha que a NG te passou.'
+      : 'Esqueceu a senha? Fale com o escritório.';
+
+    msg(m || '', tipoMsg);
     Marca.modo($('marcaLogin'), 'intro');
     Tema.pinta();
     $('usuario').focus();
   }
 
-  function volta(m, tipo) {
-    ctx = null;
-    mostrarLogin(m, tipo);
+  // ---------- o endereço manda: site, login, QR ou a tela de quem já está logado ----------
+  function rota() {
+    const codigo = App.codigoDoHash();
+    if (codigo) {
+      // Logado: abre a ficha completa. Sem login: o resumo público da etiqueta.
+      if (ctx) abrir(ctx);
+      else Qr.abrir(codigo);
+      return;
+    }
+    const tipo = tipoDoHash();
+    if (tipo) {
+      if (ctx) abrir(ctx);
+      else mostrarLogin(tipo);
+      return;
+    }
+    // Endereço comum (ou âncora do site): mostra o site. Se uma tela do sistema limpou o
+    // endereço (replaceState), este caminho nem é chamado.
+    if (!ctx || Site.visivel()) Site.abrir();
   }
 
   async function iniciar() {
@@ -87,23 +135,28 @@ const Login = (() => {
 
     $('fEntrar').addEventListener('submit', aoEntrar);
     $('bSair').addEventListener('click', sair);
+    $('bVerSite').addEventListener('click', () => App.verSite());
     document.querySelectorAll('[data-tema-bt]').forEach(b => b.addEventListener('click', () => Tema.alterna()));
     document.querySelectorAll('[data-ver]').forEach(b => b.addEventListener('click', () => {
       olho(b, $(b.dataset.ver).type === 'password');
     }));
+    window.addEventListener('hashchange', rota);
 
     // Veio de uma etiqueta? (#a/NG-0042) Sem login, abre o resumo público do aparelho.
     const codigo = App.codigoDoHash();
 
     if (!BD.configurado) {
       if (codigo) return Qr.abrir(codigo);
-      msg('Falta configurar o js/config.js (endereço e chave pública do Supabase).');
-      $('usuario').focus();
+      const tipo = tipoDoHash();
+      if (tipo) return mostrarLogin(tipo, 'Falta configurar o js/config.js (endereço e chave pública do Supabase).');
+      Site.abrir();
       return;
     }
     if (!BD.temLib) {
       if (codigo) return Qr.abrir(codigo);
-      msg('Não deu para carregar a ligação com o banco. Confira a internet e recarregue a página.');
+      const tipo = tipoDoHash();
+      if (tipo) return mostrarLogin(tipo, 'Não deu para carregar a ligação com o banco. Confira a internet e recarregue a página.');
+      Site.abrir();
       return;
     }
 
@@ -111,17 +164,21 @@ const Login = (() => {
     ocupado(true);
     try {
       const c = await BD.retomar();
-      if (c) abrir(c);
-      else if (codigo) Qr.abrir(codigo);
-      else $('usuario').focus();
+      if (c) { abrir(c); return; }
+      if (codigo) { Qr.abrir(codigo); return; }
+      const tipo = tipoDoHash();
+      if (tipo) { mostrarLogin(tipo); return; }
+      Site.abrir();
     } catch (e) {
-      if (codigo) Qr.abrir(codigo);
-      else msg(e.message || 'Não deu para retomar a sessão. Entre de novo.');
+      if (codigo) { Qr.abrir(codigo); return; }
+      const tipo = tipoDoHash();
+      if (tipo) { mostrarLogin(tipo, e.message || 'Não deu para retomar a sessão. Entre de novo.'); return; }
+      Site.abrir();
     } finally {
       ocupado(false);
     }
   }
 
   document.addEventListener('DOMContentLoaded', iniciar);
-  return { sair, mostrarLogin };
+  return { sair, mostrarLogin, abrir, verSite: () => App.verSite() };
 })();

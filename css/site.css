@@ -1,0 +1,324 @@
+/* =====================================================================================
+   site.css — o site da NG que aparece na frente do sistema (tarefa 11).
+   É o visual do site antigo (C:\Users\jaime\Documents\NGARCL\site), copiado para cá com
+   os nomes prefixados por "site" para não brigar com o base.css do sistema.
+   Tema claro e escuro: as cores do site ficam nas variáveis --s-*.
+   ===================================================================================== */
+
+#telaSite {
+  --s-azul: #0aa6cd;
+  --s-azul-esc: #0789aa;
+  --s-grafite: #2f4656;
+  --s-fundo: #f4f7f8;
+  --s-cartao: #fff;
+  --s-texto: #22343c;
+  --s-suave: #5f717a;
+  --s-linha: #e1e8eb;
+  --s-topo: #ffffffee;
+  --s-ic: #e6f6fb;
+  --s-raio: 18px;
+  --s-ease: cubic-bezier(.65, 0, .25, 1);
+  background: var(--s-cartao);
+  color: var(--s-texto);
+  font: 16px/1.6 Arial, Helvetica, sans-serif;
+  min-height: 100vh;
+  overflow-x: clip;
+}
+
+html[data-tema="escuro"] #telaSite {
+  --s-azul: #2ec0e4;
+  --s-azul-esc: #6fd3ec;
+  --s-grafite: #dbe7ec;
+  --s-fundo: #122027;
+  --s-cartao: #162229;
+  --s-texto: #dce7eb;
+  --s-suave: #9db0b8;
+  --s-linha: #263741;
+  --s-topo: #162229ee;
+  --s-ic: #123440;
+  color-scheme: dark;
+}
+
+#telaSite * { box-sizing: border-box; }
+#telaSite img { max-width: 100%; display: block; }
+#telaSite a { color: inherit; }
+#telaSite h1, #telaSite h2, #telaSite h3 {
+  color: var(--s-grafite);
+  line-height: 1.15;
+  margin: 0;
+  letter-spacing: -.02em;
+}
+#telaSite h2 { font-size: clamp(26px, 3.6vw, 38px); }
+#telaSite section { padding: 84px 0; }
+#telaSite [data-ico] { display: inline-flex; align-items: center; justify-content: center; }
+
+.siteWrap { width: min(1120px, 92vw); margin: 0 auto; }
+.siteRotulo {
+  display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--s-azul-esc); margin-bottom: 10px;
+}
+.siteLead { color: var(--s-suave); font-size: 17px; max-width: 620px; margin: 10px 0 0; }
+
+/* ===================== BOTÕES ===================== */
+.siteBtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  border: 0; border-radius: 999px; padding: 14px 22px;
+  font: inherit; font-weight: 700; font-size: 15px; text-decoration: none;
+  cursor: pointer; transition: transform .15s, filter .15s;
+}
+.siteBtn:hover { transform: translateY(-1px); filter: brightness(1.05); }
+#telaSite .siteBtn.sitePrim { background: var(--s-azul); color: #fff; }
+#telaSite .siteBtn.siteEsc { background: #2f4656; color: #fff; }
+#telaSite .siteBtn.siteCont { background: var(--s-cartao); color: var(--s-grafite); border: 1px solid var(--s-linha); }
+#telaSite .siteBtn .ico { width: 20px; height: 20px; }
+
+/* ===================== TOPO ===================== */
+.siteTopo {
+  position: sticky; top: 0; z-index: 30;
+  background: var(--s-topo);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid transparent;
+  transition: border-color .2s;
+}
+.siteTopo.rolou { border-color: var(--s-linha); }
+.siteTopoIn { display: flex; align-items: center; gap: 12px; height: 72px; }
+.siteLogo { display: inline-flex; flex: none; }
+.siteLogo img { height: 42px; width: auto; }
+#telaSite .siteLogo .siteLogoEscuro { display: none; }
+html[data-tema="escuro"] #telaSite .siteLogo .siteLogoClaro { display: none; }
+html[data-tema="escuro"] #telaSite .siteLogo .siteLogoEscuro { display: block; }
+.siteNav { display: flex; gap: 22px; margin-left: auto; font-size: 15px; }
+#telaSite .siteNav a { text-decoration: none; color: var(--s-suave); }
+#telaSite .siteNav a:hover { color: var(--s-grafite); }
+.siteTopo .siteBtn { padding: 10px 14px; font-size: 14px; white-space: nowrap; }
+#telaSite .siteTopo .siteBtn .ico { width: 16px; height: 16px; }
+.siteTema, .siteMenuBt {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border-radius: 12px; flex: none;
+  color: var(--s-suave); background: none;
+}
+.siteTema:hover, .siteMenuBt:hover { background: var(--s-fundo); color: var(--s-grafite); }
+.siteTema .ico, .siteMenuBt .ico { width: 19px; height: 19px; }
+.siteMenuBt { display: none; }
+.siteNavTema { display: none; }
+
+/* ===================== HERO ===================== */
+#telaSite .siteHero {
+  padding: 56px 0 80px;
+  background: radial-gradient(900px 480px at 85% 10%, #dff3f9 0, transparent 60%),
+              linear-gradient(var(--s-cartao), var(--s-fundo));
+}
+html[data-tema="escuro"] #telaSite .siteHero {
+  background: radial-gradient(900px 480px at 85% 10%, #123a47 0, transparent 60%),
+              linear-gradient(var(--s-cartao), var(--s-fundo));
+}
+.siteHeroIn { display: grid; grid-template-columns: 1.15fr .85fr; gap: 40px; align-items: center; }
+.siteHero h1 { font-size: clamp(34px, 5.2vw, 58px); letter-spacing: -.03em; margin: 6px 0 18px; }
+.siteHero h1 em { font-style: normal; color: var(--s-azul); }
+.siteAcoes { display: flex; gap: 12px; flex-wrap: wrap; margin: 28px 0 30px; }
+.siteSelos { display: flex; gap: 18px; flex-wrap: wrap; color: var(--s-suave); font-size: 14px; }
+.siteSelos span { display: flex; align-items: center; gap: 8px; }
+.siteSelos .ico { width: 18px; height: 18px; color: var(--s-azul); }
+.siteSimbolo { display: grid; place-items: center; position: relative; }
+.siteBola {
+  width: min(420px, 80vw); aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, var(--s-cartao) 0, #eaf7fb 55%, #d6eef5 100%);
+  display: grid; place-items: center;
+  box-shadow: 0 30px 80px #0aa6cd22;
+}
+html[data-tema="escuro"] .siteBola {
+  background: radial-gradient(circle at 35% 35%, #1d3a45 0, #143039 55%, #0f262e 100%);
+}
+.siteBola img { width: 62%; height: auto; }
+#telaSite .siteBola .siteBolaEscuro { display: none; }
+html[data-tema="escuro"] #telaSite .siteBola .siteBolaClaro { display: none; }
+html[data-tema="escuro"] #telaSite .siteBola .siteBolaEscuro { display: block; width: 72%; }
+.siteFlutua {
+  position: absolute; background: var(--s-cartao); border-radius: 14px;
+  padding: 12px 14px; box-shadow: 0 14px 40px #1b465020;
+  font-size: 13px; color: var(--s-suave); max-width: 210px;
+}
+.siteFlutua b { display: block; color: var(--s-grafite); font-size: 15px; }
+.cf1 { left: -4%; bottom: 2%; }
+.cf2 { right: -4%; top: 2%; }
+
+/* ===================== SERVIÇOS ===================== */
+.siteGrade { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 36px; }
+.siteServico {
+  border: 1px solid var(--s-linha); border-radius: var(--s-raio);
+  padding: 24px; background: var(--s-cartao);
+  transition: border-color .2s, transform .2s;
+}
+.siteServico:hover { border-color: #bfe3ee; transform: translateY(-3px); }
+.siteIc {
+  width: 48px; height: 48px; border-radius: 14px; background: var(--s-ic);
+  color: var(--s-azul-esc); display: grid; place-items: center; margin-bottom: 16px;
+}
+.siteIc .ico { width: 26px; height: 26px; }
+.siteServico h3 { font-size: 19px; margin-bottom: 8px; }
+.siteServico p { margin: 0; color: var(--s-suave); font-size: 15px; }
+
+/* ===================== PMOC (faixa escura) ===================== */
+.sitePmoc { background: linear-gradient(135deg, #2f4656, #1f3340); color: #d8e3e7; }
+#telaSite .sitePmoc h2, #telaSite .sitePmoc h3 { color: #fff; }
+.sitePmoc .siteRotulo { color: #6fd3ec; }
+.sitePmocIn { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+.sitePmoc .siteLead { color: #b9cbd1; }
+.siteLista { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.siteLista li {
+  display: flex; gap: 12px;
+  background: #ffffff0d; border: 1px solid #ffffff1a; border-radius: 14px; padding: 14px 16px;
+}
+.siteLista .ico { width: 22px; height: 22px; flex: none; color: #6fd3ec; margin-top: 2px; }
+.siteLista b { color: #fff; display: block; }
+#telaSite .sitePmoc .siteBtn.sitePrim { background: #fff; color: #0789aa; margin-top: 22px; }
+
+/* ===================== COMO TRABALHAMOS ===================== */
+.siteEtapas {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+  margin-top: 36px; counter-reset: etapa;
+}
+.siteEtapa { position: relative; padding: 22px; border-radius: var(--s-raio); background: var(--s-fundo); }
+.siteEtapa::before {
+  counter-increment: etapa; content: counter(etapa);
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--s-azul); color: #fff; font-weight: 700; margin-bottom: 14px;
+}
+.siteEtapa h3 { font-size: 17px; margin-bottom: 6px; }
+.siteEtapa p { margin: 0; color: var(--s-suave); font-size: 15px; }
+.sitePublico { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 28px; }
+.sitePublico span {
+  border: 1px solid var(--s-linha); border-radius: 999px; padding: 8px 16px;
+  font-size: 14px; color: var(--s-grafite); background: var(--s-cartao);
+}
+
+/* ===================== CHAMADA ===================== */
+#telaSite .siteChamada { padding: 0; }
+.siteChamadaCaixa {
+  background: linear-gradient(120deg, #0aa6cd, #0890b3);
+  border-radius: 28px; padding: 44px; margin-top: -10px;
+  display: flex; gap: 24px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  color: #eafaff;
+}
+#telaSite .siteChamadaCaixa h2 { color: #fff; font-size: clamp(24px, 3vw, 32px); }
+#telaSite .siteChamadaCaixa .siteBtn.sitePrim { background: #fff; color: #0789aa; }
+
+/* ===================== CONTATO ===================== */
+.siteContatoIn { display: grid; grid-template-columns: .9fr 1.1fr; gap: 40px; }
+.siteCanais { display: grid; gap: 12px; margin-top: 24px; }
+.siteCanal {
+  display: flex; gap: 14px; align-items: center; padding: 16px;
+  border: 1px solid var(--s-linha); border-radius: 16px; text-decoration: none;
+}
+.siteCanal:hover { border-color: #bfe3ee; }
+.siteCanal .siteIc { margin: 0; width: 44px; height: 44px; border-radius: 12px; flex: none; }
+.siteCanal .siteIc .ico { width: 22px; height: 22px; }
+.siteCanal small { display: block; color: var(--s-suave); }
+.siteCanal b { color: var(--s-grafite); }
+.siteOrc { background: var(--s-fundo); border-radius: 22px; padding: 26px; }
+.siteOrc h3 { margin-bottom: 14px; }
+.siteOrc label { display: block; margin-bottom: 14px; }
+.siteOrc label > span {
+  display: block; font-size: 13px; font-weight: 700; color: var(--s-suave); margin-bottom: 6px;
+}
+.siteOrc input, .siteOrc select, .siteOrc textarea {
+  width: 100%; font: inherit; font-size: 16px; padding: 13px 14px;
+  border: 1px solid var(--s-linha); border-radius: 12px;
+  background: var(--s-cartao); color: var(--s-texto); outline: none;
+}
+.siteOrc input:focus, .siteOrc select:focus, .siteOrc textarea:focus {
+  border-color: var(--s-azul); box-shadow: 0 0 0 3px #0aa6cd22;
+}
+.siteOrc textarea { min-height: 110px; resize: vertical; }
+.siteDois { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.siteOrc .siteBtn { width: 100%; }
+.siteArmadilha {
+  position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden;
+}
+.siteMsg { margin: 0 0 12px; }
+
+/* ===================== RODAPÉ ===================== */
+.siteRodape { background: #1f3340; color: #a9bcc3; padding: 44px 0 32px; font-size: 14px; }
+.siteRodapeIn { display: flex; gap: 30px; justify-content: space-between; flex-wrap: wrap; align-items: flex-start; }
+.siteRodape img { height: 40px; width: auto; margin-bottom: 12px; }
+.siteRodape b { color: #fff; }
+#telaSite .siteRodape a { color: #d4e3e8; text-decoration: none; }
+#telaSite .siteRodape a:hover { text-decoration: underline; }
+.siteRodape p { margin: 0; max-width: 340px; }
+.siteRodapeLinks a { display: inline-block; padding: 2px 0; }
+
+/* ===================== BOTÃO DO WHATSAPP ===================== */
+.siteZap {
+  position: fixed; right: 18px; bottom: 18px; z-index: 40;
+  width: 58px; height: 58px; border-radius: 50%;
+  background: #25d366; color: #fff;
+  display: grid; place-items: center;
+  box-shadow: 0 10px 30px #0004;
+}
+#telaSite a.siteZap { color: #fff; }
+.siteZap svg { width: 30px; height: 30px; }
+
+/* ===================== ENTRADA DOS BLOCOS ===================== */
+.siteRevelar { opacity: 0; transform: translateY(18px); transition: opacity .7s var(--s-ease), transform .7s var(--s-ease); }
+.siteRevelar.visto { opacity: 1; transform: none; }
+
+/* ===================== TABLET ===================== */
+@media (max-width: 900px) {
+  .siteNav { display: none; }
+  .siteLogo { margin-right: auto; }
+  .siteMenuBt { display: inline-flex; }
+  .siteNav.aberto {
+    display: flex; position: absolute; top: 72px; left: 0; right: 0;
+    flex-direction: column; gap: 0; margin: 0; padding: 8px 4vw 16px;
+    background: var(--s-cartao); border-bottom: 1px solid var(--s-linha);
+  }
+  .siteNav.aberto a { padding: 12px 0; border-bottom: 1px solid var(--s-linha); }
+  .siteNav.aberto .siteNavTema {
+    display: inline-flex; align-items: center; gap: 6px;
+    margin-top: 10px; padding: 10px 0 0; border: 0;
+    color: var(--s-azul-esc); font-weight: 700;
+  }
+  .siteHeroIn { grid-template-columns: 1fr; }
+  .siteSimbolo { order: -1; }
+  .siteBola { width: min(300px, 70vw); }
+  .siteFlutua { display: none; }
+  .sitePmocIn { grid-template-columns: 1fr; }
+  .siteGrade { grid-template-columns: repeat(2, 1fr); }
+  .siteEtapas { grid-template-columns: 1fr 1fr; }
+  .siteContatoIn { grid-template-columns: 1fr; }
+}
+
+/* ===================== CELULAR ===================== */
+@media (max-width: 600px) {
+  #telaSite section { padding: 56px 0; }
+  .siteTopoIn { height: 64px; gap: 6px; }
+  .siteLogo img { height: 32px; }
+  .siteLogo .siteLogoEscuro { height: 30px; }
+  .siteTopo .siteBtn { padding: 7px 8px; font-size: 12.5px; gap: 5px; }
+  #telaSite .siteTopo .siteBtn .ico { width: 14px; height: 14px; }
+  .siteLongo { display: none; }
+  .siteTema { display: none; }
+  .siteMenuBt { width: 36px; height: 36px; }
+  .siteNav.aberto { top: 64px; }
+  #telaSite .siteHero { padding: 32px 0 48px; }
+  .siteHero h1 { margin-top: 2px; }
+  .siteAcoes { margin: 22px 0 24px; }
+  .siteGrade, .siteEtapas { grid-template-columns: 1fr; }
+  .siteDois { grid-template-columns: 1fr; }
+  .siteChamadaCaixa { padding: 28px 22px; border-radius: 22px; }
+  .siteOrc { padding: 20px 16px; }
+  .siteRodape { padding: 32px 0 84px; }
+  .siteZap { width: 52px; height: 52px; right: 14px; bottom: 14px; }
+}
+
+@media (max-width: 380px) {
+  .siteTopoIn { gap: 5px; }
+  .siteLogo img { height: 28px; }
+  .siteTopo .siteBtn { padding: 6px 7px; font-size: 11.5px; gap: 4px; }
+  .siteMenuBt { width: 32px; height: 32px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .siteRevelar { opacity: 1; transform: none; transition: none; }
+  .siteBtn { transition: none; }
+}

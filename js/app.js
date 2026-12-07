@@ -157,10 +157,15 @@ const App = (() => {
 
   function desenhaMenu() {
     const itens = MENUS[ctx.usuario.papel] || [];
+    // O último item, igual para todos os papéis: volta para o site da NG.
     $('menu').innerHTML = itens.map(i =>
       '<button type="button" data-v="' + esc(i.id) + '"><i aria-hidden="true">' + Icone.svg(i.ico) + '</i>' + esc(i.titulo) + '</button>'
-    ).join('');
-    $('menu').querySelectorAll('button').forEach(b => b.addEventListener('click', () => ir(b.dataset.v)));
+    ).join('') +
+      '<button type="button" data-site="1" title="Ver o site"><i aria-hidden="true">' + Icone.svg('globo') + '</i>Ver o site</button>';
+    $('menu').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      if (b.dataset.site) return verSite();
+      ir(b.dataset.v);
+    }));
   }
 
   function itemDe(id) {
@@ -200,8 +205,17 @@ const App = (() => {
     vistaId = null;
   }
 
-  // Ao sair do sistema (ou trocar de pessoa), fecha a tela atual.
-  function parar() { fecharVista(); }
+  // Ao sair do sistema (ou trocar de pessoa), fecha a tela atual e esquece a pessoa.
+  function parar() { fecharVista(); ctx = null; }
+
+  // "Ver o site": fecha a tela atual, limpa o endereço e mostra a página da frente.
+  // A pessoa continua logada: o botão "Área da equipe" do site volta para a tela dela.
+  function verSite() {
+    fecharVista();
+    try { history.replaceState(null, '', location.pathname + location.search); }
+    catch (e) { /* navegador antigo: o endereço fica como está */ }
+    Site.abrir();
+  }
 
   // Peças usadas pelas telas.
   function cabecalho(titulo, sub) {
@@ -254,8 +268,10 @@ const App = (() => {
           '<div class="roletaRodaWrap">' +
             '<div class="roletaAlvo" aria-hidden="true"></div>' +
             '<div class="roletaRoda" id="roletaRoda" tabindex="0" aria-label="' + esc(titulo) + '">' +
+              '<div class="roletaEspaco" aria-hidden="true"></div>' +
               valores.map((v, i) => '<div class="roletaItem" data-i="' + i + '">' + String(v).replace('.', ',') + '</div>').join('') +
               '<div class="roletaItem roletaOutraItem" data-i="' + valores.length + '">Outra…</div>' +
+              '<div class="roletaEspaco" aria-hidden="true"></div>' +
             '</div>' +
           '</div>' +
           '<div class="roletaOutra hide" id="roletaOutra">' +
@@ -344,7 +360,7 @@ const App = (() => {
   }
 
   return {
-    registrar, abrir, ir, parar, esc, cabecalho, vazio, destinoDe,
+    registrar, abrir, ir, parar, verSite, esc, cabecalho, vazio, destinoDe,
     codigoDoHash, dataBR, diasAte, selo, anel, dinheiro, numero, normaliza, janela, roleta,
     ctx: () => ctx
   };

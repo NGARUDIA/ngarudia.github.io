@@ -113,6 +113,28 @@ const BD = (() => {
     return data;
   }
 
+  // ---------- Site da frente (tarefa 11) ----------
+  // Dados públicos da empresa para o site. A função do banco devolve só o que pode aparecer
+  // (nunca o PIX). Sem banco, a tela mantém os textos que já tem.
+  async function siteDados() {
+    precisa();
+    const { data, error } = await cli.rpc('site_dados');
+    if (error) throw traduz(error);
+    return data || null;
+  }
+
+  // O "Fale conosco" do site vira um Pedido no quadro (função pública do banco).
+  async function pedidoSite(nome, telefone, descricao) {
+    precisa();
+    const { data, error } = await cli.rpc('pedido_site', {
+      nome: String(nome || '').trim(),
+      telefone: String(telefone || '').trim(),
+      descricao: String(descricao || '').trim()
+    });
+    if (error) throw traduz(error);
+    return data;
+  }
+
   // ---------- Ficha do aparelho (depois do login) ----------
   // A visão já traz a situação, a última e a próxima. A RLS decide o que cada um vê.
   // O código pode ser o do aparelho (NG-0001) ou o da etiqueta ligada a ele (tarefa 09).
@@ -568,6 +590,7 @@ const BD = (() => {
   return {
     cli, configurado, temLib, ajudanteLigado, emailDe, traduz, entrar, retomar, sair,
     qrResumo, qrChamado, aparelhoPorCodigo, codigoAparelho, servicosDoAparelho, aparelhosDoCliente, empresa,
+    siteDados, pedidoSite,
     etiquetasGerar, etiquetaVincular, etiquetasLivres, etiquetaDoAparelho,
     clientes, cliente, quadroDados, servicoCriar, servicoSalvar,
     clienteSalvar, aparelhoCriar, aparelhosTodos,

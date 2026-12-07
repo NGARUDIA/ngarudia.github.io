@@ -17,7 +17,7 @@ const Quadro = (() => {
     { id: 'em_campo',  nome: 'Em campo',  cor: 'atencao' },
     { id: 'concluido', nome: 'Concluído', cor: 'ok' }
   ];
-  const ORIGEM = { qr: 'pelo QR', cliente: 'pelo cliente', escritorio: 'pelo escritório', whatsapp: 'pelo WhatsApp' };
+  const ORIGEM = { qr: 'pelo QR', cliente: 'pelo cliente', escritorio: 'pelo escritório', whatsapp: 'pelo WhatsApp', site: 'pelo site' };
   const DOC = { relatorio: 'Relatório', foto: 'Foto', assinatura: 'Assinatura', orcamento: 'Orçamento', recibo: 'Recibo', outro: 'Documento' };
   // A forma de pagamento não fica no banco (o Dinheiro ainda não tem tela): o escritório escolhe
   // aqui, só para o recibo sair preenchido.
