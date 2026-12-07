@@ -137,14 +137,14 @@ const Docs = (() => {
       '.marca{position:fixed;z-index:0;left:0;right:0;top:0;bottom:0;overflow:hidden;opacity:.08;pointer-events:none}' +
       '.marca svg{position:absolute;left:-12%;top:8%;width:124%;height:auto;display:block}' +
       '.topo{display:flex;gap:12px;align-items:center;border-bottom:3px solid #0aa6cd;padding-bottom:8px;margin-bottom:12px}' +
-      // O logo da empresa: arcos com NG AR e "Condicionado" ao lado (mesmo desenho do sistema).
-      '.topo .logo{flex:none;display:inline-flex;align-items:center;gap:8px}.topo .logo svg{width:70px;height:auto;display:block;overflow:visible}' +
+      // O logo da empresa: os mesmos arcos do sistema antigo (ou a logo enviada), 58 px de altura.
+      '.topo .logo{flex:none;display:inline-flex;align-items:center;gap:8px}.topo .logo svg{height:58px;width:auto;display:block;overflow:visible}' +
       '.topo .logo .wind{stroke:#fff;fill:none}' +
       '.topo .logo .word{font:italic 700 23px/1 Arial,Helvetica,sans-serif;letter-spacing:-.04em;white-space:nowrap}' +
       '.topo .logo .word .ar{color:#0aa6cd}' +
-      '.topo .logo img{width:112px;height:auto;display:block}' +
-      '.emp{font-size:8.6pt;color:#5f717a;line-height:1.35}' +
-      '.emp b{display:block;font-size:11pt;color:#2f4656}' +
+      '.topo .logo img{height:58px;width:auto;display:block}' +
+      // Dados da empresa ao lado do logo, numa linha só (como no documento antigo).
+      '.emp{font-size:8.5pt;color:#5f717a;line-height:1.5;min-width:0}' +
       'h1{font-size:16pt;color:#2f4656;margin:12px 0 2px}' +
       'h2{font-size:12pt;color:#2f4656;margin:16px 0 6px}' +
       'h3{font-size:10.5pt;color:#2f4656;margin:12px 0 4px}' +
@@ -173,11 +173,14 @@ const Docs = (() => {
       '.fotos img{width:100%;height:auto;max-height:66mm;object-fit:cover;border-radius:4px;border:1px solid #e2e8eb}' +
       '.fotos figcaption{font-size:8.5pt;color:#5f717a;margin-top:2px}' +
       // Assinaturas: 3 colunas (contratante, técnico e responsável técnico), como no PMOC antigo.
-      '.vistos{width:100%;border:0;margin-top:22px}' +
-      '.vistos td{border:0;text-align:center;padding:36px 5px 0;vertical-align:bottom;width:33%}' +
-      '.vistos .l{border-top:1px solid #22343c;padding-top:4px;font-size:9pt;line-height:1.25}' +
+      // A linha fica na mesma altura nas três: cada coluna tem o mesmo espaço (64 px) para a
+      // assinatura e o nome/registro vão embaixo, sem empurrar a linha.
+      '.vistos{width:100%;border:0;margin-top:24px;table-layout:fixed}' +
+      '.vistos td{border:0;text-align:center;padding:0 6px;vertical-align:top;width:33.33%}' +
+      '.vistoImg{height:64px;display:flex;align-items:flex-end;justify-content:center}' +
+      '.vistoImg img{max-height:60px;max-width:92%;display:block}' +
+      '.vistos .l{border-top:1px solid #22343c;padding-top:4px;font-size:9pt;line-height:1.3;min-height:32px}' +
       '.vistos small{color:#5f717a;display:block;font-size:7.5pt;margin-top:1px}' +
-      '.vistos img{max-height:64px;max-width:90%;display:block;margin:0 auto 2px}' +
       '.ass{margin-top:26px;text-align:center;page-break-inside:avoid}' +
       '.ass img{max-height:110px;max-width:75%;display:block;margin:0 auto}' +
       '.ass .linha{border-top:1px solid #22343c;width:90mm;margin:4px auto 0;padding-top:4px;font-size:9.5pt}' +
@@ -186,7 +189,14 @@ const Docs = (() => {
       '.pixBloco img{width:34mm;height:34mm;display:block;margin:0 auto 4px}' +
       '.pixCopiaTxt{font-size:7pt;color:#5f717a;word-break:break-all;margin-top:4px;text-align:left}' +
       '.duas{display:grid;grid-template-columns:1fr 1fr;gap:14px}' +
-      '.recValor{font-size:20pt;font-weight:bold;color:#2f4656;margin:8px 0 14px}' +
+      // Recibo: valor numa caixa, linhas finas e o espaçamento do recibo antigo.
+      '.recCaixa{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid #d9e3e7;border-radius:6px;background:#f7fafb;padding:10px 14px;margin:8px 0 16px}' +
+      '.recCaixa span{font-size:8pt;text-transform:uppercase;letter-spacing:.08em;color:#5f717a}' +
+      '.recCaixa b{font-size:20pt;color:#2f4656;white-space:nowrap}' +
+      '.recTexto{font-size:11.5pt;line-height:1.7;margin:0 0 12px}' +
+      '.recLinhas{margin:14px 0 0}' +
+      '.recLinha{display:flex;gap:10px;justify-content:space-between;border-bottom:1px solid #e2e8eb;padding:5px 0;font-size:9.5pt;color:#5f717a}' +
+      '.recLinha b{color:#22343c;font-weight:600;text-align:right}' +
       '@page{size:A4;margin:12mm}' +
       '@media print{html,body{background:#fff !important;color:#111 !important}' +
         '.folha{max-width:none;margin:0;padding:0}}';
@@ -197,13 +207,14 @@ const Docs = (() => {
     if (e.cnpj) det.push('CNPJ ' + e.cnpj);
     if (e.telefone || e.whatsapp) det.push('Tel ' + (e.telefone || e.whatsapp));
     if (e.instagram) det.push(String(e.instagram));
+    // Como no documento antigo: logo à esquerda e os dados numa linha só, com o endereço embaixo.
+    const linha1 = esc(e.nome || 'NG Ar Condicionado') + (det.length ? ' · ' + esc(det.join(' · ')) : '');
     return '<div class="topo">' +
       '<span class="logo">' +
         (e.logo_url ? '<img src="' + esc(e.logo_url) + '" alt="Logo da empresa">' : Marca.html(true)) +
       '</span>' +
-      '<div class="emp"><b>' + esc(e.nome || 'NG Ar Condicionado') + '</b>' +
-        (det.length ? '<div>' + esc(det.join(' · ')) + '</div>' : '') +
-        (e.endereco ? '<div>' + esc(e.endereco) + '</div>' : '') +
+      '<div class="emp">' + linha1 +
+        (e.endereco ? '<br>' + esc(e.endereco) : '') +
       '</div>' +
     '</div>';
   }
@@ -306,8 +317,9 @@ const Docs = (() => {
     const rt = e.responsavel_tecnico || '';
     const reg = e.registro_rt ? ' · ' + e.registro_rt : '';
     const col = (nome, papel, img) =>
-      '<td>' + (img ? '<img src="' + esc(urlImagem(img)) + '" alt="Assinatura do contratante">' : '') +
-        '<div class="l">' + esc(nome || ' ') + '<small>' + esc(papel) + '</small></div></td>';
+      '<td><div class="vistoImg">' +
+        (img ? '<img src="' + esc(urlImagem(img)) + '" alt="Assinatura do contratante">' : '') +
+      '</div><div class="l">' + esc(nome || ' ') + '<small>' + esc(papel) + '</small></div></td>';
     return '<table class="vistos"><tr>' +
       col(c.nome, 'CONTRATANTE / RESPONSÁVEL NO LOCAL', assinatura) +
       col(tecnico, 'TÉCNICO · NG AR CONDICIONADO') +
@@ -522,18 +534,23 @@ const Docs = (() => {
     const cidade = String(o.cidade || 'Uberlândia').trim();
     const data = parseData(o.data);
     const referente = String(o.referente || '').trim().replace(/[.;,]+$/, '');
-    return '<div class="recValor">' + esc(App.dinheiro(o.valor)) + '</div>' +
-      '<p style="font-size:11.5pt;line-height:1.6">' + (o.nome
-        ? 'Recebi de ' + esc(o.tratamento.pre || 'Sr./Sra. ') + esc(o.nome)
-        : 'Recebi') +
-        ' a importância de <b>' + esc(App.dinheiro(o.valor)) + '</b> (' + esc(extenso(o.valor)) + ')' +
+    const empresa = (o.empresa && o.empresa.nome) || 'NG Ar Condicionado';
+    return '<div class="recCaixa"><span>Valor recebido</span><b>' + esc(App.dinheiro(o.valor)) + '</b></div>' +
+      '<p class="recTexto">' + (o.nome
+        ? 'Recebemos de ' + esc(o.tratamento.pre || '') + esc(o.nome) + ' a importância de '
+        : 'Recebemos a importância de ') +
+        '<b>' + esc(App.dinheiro(o.valor)) + '</b> (' + esc(extenso(o.valor)) + ')' +
         (referente ? ', referente a ' + esc(referente) : '') + '.</p>' +
-      '<p><b>Forma de pagamento:</b> ' + (o.forma ? esc(o.forma) : '______________________________') + '</p>' +
-      '<p>' + esc(cidade) + ', ' + esc(dataExtenso(data) || dataBR(hojeISO())) + '.</p>' +
-      '<p>Para clareza, firmamos o presente recibo.</p>' +
+      '<div class="recLinhas">' +
+        '<div class="recLinha"><span>Forma de pagamento</span><b>' + (o.forma ? esc(o.forma) : '—') + '</b></div>' +
+        '<div class="recLinha"><span>Data do pagamento</span><b>' + esc(dataBR(data)) + '</b></div>' +
+      '</div>' +
+      '<p class="recTexto" style="margin-top:14px">' + esc(cidade) + ', ' + esc(dataExtenso(data) || dataBR(hojeISO())) + '.</p>' +
+      '<p class="recTexto">Para clareza, firmamos o presente recibo.</p>' +
       (o.pix ? Pix.blocoHTML(o.valor, o.empresa) : '') +
-      '<div class="ass"><div style="height:34px"></div>' +
-        '<div class="linha">' + esc(o.recebedor) + '<br>Recebido por · ' + esc(o.empresa.nome || 'NG Ar Condicionado') + '</div>' +
+      '<div class="ass"><div style="height:40px"></div>' +
+        '<div class="linha">' + esc(o.recebedor || empresa) + '<br>' +
+          '<span style="color:#5f717a">Recebido por · ' + esc(empresa) + '</span></div>' +
       '</div>';
   }
 
@@ -1068,6 +1085,6 @@ const Docs = (() => {
     ver, extenso, limparCache, reciboLancamento, relatorioContador,
     verContrato, verPlanoPmoc, verRelatorioPmoc,
     // Os montadores de HTML também ficam à mão para o teste visual dos documentos.
-    html: { contrato: htmlContrato, planoPmoc: htmlPlanoPmoc, relatorioPmoc: htmlRelatorioPmoc }
+    html: { contrato: htmlContrato, planoPmoc: htmlPlanoPmoc, relatorioPmoc: htmlRelatorioPmoc, recibo: htmlRecibo }
   };
 })();

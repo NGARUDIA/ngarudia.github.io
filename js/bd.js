@@ -238,7 +238,7 @@ const BD = (() => {
   async function empresa() {
     precisa();
     const { data, error } = await cli.from('empresa')
-      .select('nome,cnpj,telefone,whatsapp,email,endereco,instagram,pix,pix_cidade,whatsapp_contador,logo_url,rodape,validade_orcamento,condicoes,cidade,responsavel_tecnico,registro_rt')
+      .select('nome,cnpj,telefone,whatsapp,email,endereco,instagram,pix,pix_cidade,whatsapp_contador,logo_url,rodape,validade_orcamento,condicoes,cidade,responsavel_tecnico,registro_rt,atendimento')
       .eq('id', 1)
       .maybeSingle();
     if (error) throw traduz(error);
@@ -250,7 +250,7 @@ const BD = (() => {
     precisa();
     const permitidos = ['nome', 'cnpj', 'telefone', 'whatsapp', 'email', 'endereco', 'instagram',
       'pix', 'pix_cidade', 'whatsapp_contador', 'logo_url', 'rodape', 'validade_orcamento', 'condicoes',
-      'cidade', 'responsavel_tecnico', 'registro_rt'];
+      'cidade', 'responsavel_tecnico', 'registro_rt', 'atendimento'];
     const limpos = {};
     permitidos.forEach(k => {
       if (Object.prototype.hasOwnProperty.call(campos || {}, k)) limpos[k] = campos[k];
@@ -767,6 +767,21 @@ const BD = (() => {
     return (data || []).map(r => r.usuario);
   }
 
+  // Ativar/desativar o acesso do cliente (a pessoa com papel "cliente").
+  // É a mesma ideia do equipe_ativar, mas só mexe em pessoa de cliente.
+  async function clienteAcessoAtivar(id, ativo) {
+    precisa();
+    const { data, error } = await cli.from('pessoas')
+      .update({ ativo: !!ativo })
+      .eq('id', id)
+      .eq('papel', 'cliente')
+      .select('id,usuario,ativo')
+      .maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para alterar o acesso. Confira se você está no escritório.');
+    return data;
+  }
+
   async function pessoaCriarCliente(d) {
     precisa();
     const { data, error } = await cli.from('pessoas')
@@ -1006,7 +1021,7 @@ const BD = (() => {
     pmocClientes, pmocDados, aparelhoChecklist, planoItemPeriodo,
     dinheiroMes, dinheiroPeriodo, dinheiroSalvar, dinheiroExcluir, dinheiroPagar,
     servicoPago, clienteDoServico,
-    pessoaDoCliente, usuariosTomados, pessoaCriarCliente,
+    pessoaDoCliente, usuariosTomados, pessoaCriarCliente, clienteAcessoAtivar,
     clienteArea, servicoAprovar, clienteChamadoCriar,
     agendaTecnico, tecnicoServico, tecnicoComecar, tecnicoConcluir, tecnicoResponder,
     documentoDados, arquivoSalvar, ajudante,

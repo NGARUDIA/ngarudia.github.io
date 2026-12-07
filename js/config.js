@@ -13,11 +13,11 @@ const CFG = {
   // Supabase → Project Settings → API Keys: a "Publishable key" (a chave pública do painel).
   SUPABASE_CHAVE_PUBLICA: 'sb_publishable_6vJnvYHNqOhhiABTNfhnzQ_wJvWK6zn',
   // Endereço /exec do ajudante (Apps Script). Com COLOQUE_AQUI, a tela guarda os arquivos na fila.
-  AJUDANTE_URL: 'COLOQUE_AQUI_URL_DO_AJUDANTE',
+  AJUDANTE_URL: 'https://script.google.com/macros/s/AKfycbxLJZma47CkEjiblDfCgSNOqDm_Kh96ZtAvxM6uWgNtr9wYMvKOmdfxw9VR3-YhByO1/exec',
   // Domínio das contas técnicas (tem que ser igual ao public.dominio_conta() do 02-pessoas.sql).
   DOMINIO_CONTA: '@ng-ar.invalid',
   // Mude a cada entrega da tela (aparece embaixo do login), para saber qual versão está aberta.
-  VERSAO: '2026-12-07.10',
+  VERSAO: '2026-12-07.13',
   // Quem fez o sistema (aparece em "Sobre o sistema"). Preencha quando tiver o contato; vazio some da tela.
   DESENVOLVEDOR: { nome: '', whatsapp: '' }
 };

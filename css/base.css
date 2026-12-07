@@ -426,8 +426,12 @@ html[data-tema="escuro"] .qrRodape .lnk:hover { color: var(--azul); }
   background: var(--cartao); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px;
   box-shadow: var(--sombra); border-left: 4px solid var(--azul);
   cursor: grab; font-size: 13px; transition: transform .15s;
+  /* Só rola na vertical com o dedo: o movimento para os lados é do arraste (tarefa 19). */
+  touch-action: pan-y; user-select: none; -webkit-user-select: none; position: relative;
 }
 .tij:hover { transform: translateY(-2px); }
+.tij.arrastando { transition: none; cursor: grabbing; z-index: 20; box-shadow: 0 10px 28px rgba(0,0,0,.22); opacity: .95; }
+.tij.arrastando:hover { transform: none; }
 .tij b { display: block; color: var(--grafite); font-size: 13.5px; }
 .tij small { display: block; color: var(--suave); font-size: 12px; margin-top: 2px; }
 .tij.ruim { border-left-color: var(--vermelho); }
@@ -998,6 +1002,52 @@ html[data-tema="escuro"] .cfgSeta { color: var(--azul); }
 }
 .cfgAtivo input { width: auto; padding: 0; margin: 0; flex: none; }
 .cfgItem > .itemX { width: 36px; height: 36px; margin-top: 2px; }
+
+/* Botão que abre o menu flutuante (no lugar do <select> do navegador). */
+.cfgMenu {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-width: 132px; padding: 8px 10px; border-radius: 10px; text-align: left;
+  background: var(--cartao); border: 1px solid var(--linha); color: var(--texto);
+  font-size: 14px; font-weight: 500;
+}
+.cfgMenu.cheio { width: 100%; min-width: 0; }
+.cfgMenu .ico { width: 15px; height: 15px; flex: none; color: var(--suave); }
+.cfgMenu:hover { border-color: var(--azul); }
+
+/* Menu flutuante: uma lista ao lado do botão, igual em qualquer navegador.
+   Ideia parecida com o dropdown do Bootstrap (MIT), mas só com o CSS que o sistema usa. */
+.menuFlut {
+  position: fixed; z-index: 90; min-width: 190px; max-width: min(320px, 92vw);
+  max-height: 60vh; overflow: auto; padding: 6px;
+  background: var(--cartao); border: 1px solid var(--linha); border-radius: 14px;
+  box-shadow: 0 14px 38px #1b465033;
+}
+.menuFlut button {
+  display: block; width: 100%; padding: 9px 10px; border-radius: 10px;
+  text-align: left; font-size: 14px; color: var(--texto);
+}
+.menuFlut button b { display: block; font-weight: 600; }
+.menuFlut button small { display: block; margin-top: 1px; font-size: 12px; color: var(--suave); }
+.menuFlut button:hover, .menuFlut button.ativo { background: var(--azul-bg); color: var(--azul-esc); }
+html[data-tema="escuro"] .menuFlut button:hover,
+html[data-tema="escuro"] .menuFlut button.ativo { color: var(--azul); }
+
+/* Chave liga/desliga no lugar do checkbox "Ativo" (ideia do switch do Bootstrap, MIT). */
+.cfgAtivo input:has(+ .chave) { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.chave {
+  position: relative; flex: none; width: 38px; height: 22px; border-radius: 99px;
+  background: #cfd8dc; transition: background .15s;
+}
+.chave::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0003; transition: transform .15s;
+}
+.cfgAtivo input:checked + .chave { background: var(--azul); }
+.cfgAtivo input:checked + .chave::after { transform: translateX(16px); }
+html[data-tema="escuro"] .chave { background: #3a4d57; }
+
+/* Botões da senha/acesso do cliente (ficha). */
+.acessoBts { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 
 .cfgPreco { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linha); }
 .cfgPreco:first-child { border-top: 0; }

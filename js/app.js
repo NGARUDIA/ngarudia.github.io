@@ -127,6 +127,20 @@ const App = (() => {
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   }
 
+  // Cadastros em MAIÚSCULAS: os campos marcados com data-maiuscula são convertidos
+  // enquanto a pessoa digita (o cursor fica no mesmo lugar). O banco faz o mesmo por
+  // gatilho, para o que entrar por outro caminho também ficar igual.
+  document.addEventListener('input', ev => {
+    const el = ev.target;
+    if (!el || !el.dataset || el.dataset.maiuscula === undefined) return;
+    const antes = String(el.value || '');
+    const depois = antes.toUpperCase();
+    if (depois === antes) return;
+    const pos = el.selectionStart;
+    el.value = depois;
+    try { if (pos !== null) el.setSelectionRange(pos, pos); } catch (e) { /* campo sem seleção */ }
+  });
+
   // ---------- Janela por cima da tela (quadro e clientes usam a mesma) ----------
   // Fecha no X, no clique fora e na tecla Esc. O conteúdo é montado por quem chama.
   function janela(html) {
@@ -250,15 +264,11 @@ const App = (() => {
 
   function desenhaMenu() {
     const itens = MENUS[ctx.usuario.papel] || [];
-    // O último item, igual para todos os papéis: volta para o site da NG.
+    // Só as telas do papel. "Ver o site" fica no cabeçalho (a barra de baixo é curta no celular).
     $('menu').innerHTML = itens.map(i =>
       '<button type="button" data-v="' + esc(i.id) + '"><i aria-hidden="true">' + Icone.svg(i.ico) + '</i>' + esc(i.titulo) + '</button>'
-    ).join('') +
-      '<button type="button" data-site="1" title="Ver o site"><i aria-hidden="true">' + Icone.svg('globo') + '</i>Ver o site</button>';
-    $('menu').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-      if (b.dataset.site) return verSite();
-      ir(b.dataset.v);
-    }));
+    ).join('');
+    $('menu').querySelectorAll('button').forEach(b => b.addEventListener('click', () => ir(b.dataset.v)));
   }
 
   // "Ver o site" no cabeçalho (não só no menu): sempre à vista para quem está logado.
@@ -463,9 +473,49 @@ const App = (() => {
     });
   }
 
+  // ---------- Menu flutuante (lista de opções ao lado de um botão) ----------
+  // Usado no lugar dos <select> nativos de Configurações > Checklists: mesma cara em qualquer
+  // navegador e fecha ao tocar fora, no Esc ou ao escolher. Sem biblioteca externa.
+  function menuFlutuante(botao, opcoes, atual, escolher) {
+    document.querySelectorAll('.menuFlut').forEach(m => m.remove());
+    const lista = opcoes || [];
+    const m = document.createElement('div');
+    m.className = 'menuFlut';
+    m.setAttribute('role', 'menu');
+    m.innerHTML = lista.map(o =>
+      '<button type="button" role="menuitem" data-v="' + esc(o.v) + '"' +
+        (String(o.v) === String(atual) ? ' class="ativo"' : '') + '>' +
+        '<b>' + esc(o.t || o.v) + '</b>' + (o.d ? '<small>' + esc(o.d) + '</small>' : '') +
+      '</button>').join('');
+    document.body.appendChild(m);
+
+    const r = botao.getBoundingClientRect();
+    const w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
+    m.style.top = (r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+
+    function fechar() {
+      m.remove();
+      document.removeEventListener('mousedown', fora, true);
+      document.removeEventListener('keydown', tecla);
+    }
+    function fora(ev) { if (!m.contains(ev.target)) fechar(); }
+    function tecla(ev) { if (ev.key === 'Escape') { ev.preventDefault(); fechar(); } }
+
+    m.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => {
+      const v = b.dataset.v;
+      fechar();
+      if (escolher) escolher(v);
+    }));
+    // O clique no próprio botão não deve fechar antes de escolher: o "fora" só olha fora do menu.
+    document.addEventListener('mousedown', fora, true);
+    document.addEventListener('keydown', tecla);
+  }
+
   return {
     registrar, abrir, ir, parar, verSite, esc, cabecalho, vazio, destinoDe,
-    codigoDoHash, dataBR, diasAte, selo, anel, dinheiro, numero, normaliza, janela, roleta, excluirComAvisos,
+    codigoDoHash, dataBR, diasAte, selo, anel, dinheiro, numero, normaliza, janela, roleta,
+    menuFlutuante, excluirComAvisos,
     ctx: () => ctx
   };
 })();

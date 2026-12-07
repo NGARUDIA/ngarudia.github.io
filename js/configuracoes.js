@@ -85,6 +85,15 @@ const Configuracoes = (() => {
     }).join('');
   }
 
+  // Opções do menu flutuante (o mesmo do resto do sistema) a partir das listas acima.
+  function listaMenu(lista) {
+    return lista.map(x => ({ v: Array.isArray(x) ? x[0] : x, t: Array.isArray(x) ? x[1] : x }));
+  }
+  function rotuloResposta(v) {
+    const achou = TIPOS_RESPOSTA.find(x => x[0] === v);
+    return achou ? achou[1] : (v || 'OK / Não OK / N.A.');
+  }
+
   function confirmar(titulo, texto, rotulo, aoConfirmar) {
     const j = App.janela(
       '<h2>' + esc(titulo) + '</h2>' +
@@ -209,6 +218,7 @@ const Configuracoes = (() => {
           '<div>' + campoEmp('E-mail', 'email', e.email, 'email') + '</div>' +
         '</div>' +
         campoEmp('Endereço', 'endereco', e.endereco) +
+        campoEmp('Atendimento (horários)', 'atendimento', e.atendimento, 'text', 'Ex.: Segunda a sexta, das 8h às 18h. Aparece no site.') +
         '<div class="grid2">' +
           '<div>' + campoEmp('Instagram', 'instagram', e.instagram, 'text', '@ da NG') + '</div>' +
           '<div>' + campoEmp('PIX (chave)', 'pix', e.pix, 'text', 'Aparece no orçamento, no recibo e na cobrança.') + '</div>' +
@@ -441,7 +451,7 @@ const Configuracoes = (() => {
   function formPessoa() {
     const j = App.janela(
       '<h2>Nova pessoa</h2>' +
-      '<label for="pNome">Nome</label><input id="pNome" placeholder="Nome de quem vai entrar">' +
+      '<label for="pNome">Nome</label><input id="pNome" data-maiuscula placeholder="Nome de quem vai entrar">' +
       '<label for="pUsuario">Usuário</label><input id="pUsuario" autocapitalize="none" spellcheck="false" placeholder="ex.: thais">' +
       '<p class="dica">Só letras minúsculas, números, ponto, traço ou sublinhado (2 a 30).</p>' +
       '<label for="pPapel">Papel</label><select id="pPapel">' +
@@ -636,7 +646,8 @@ const Configuracoes = (() => {
         '<textarea class="cfgItemTexto" rows="2" data-campo="item" data-id="' + esc(m.id) + '">' + esc(m.item) + '</textarea>' +
         '<div class="cfgItemLinha">' +
           '<label class="cfgMini">Resposta' +
-            '<select data-campo="tipo_resposta" data-id="' + esc(m.id) + '">' + opcoes(TIPOS_RESPOSTA, m.tipo_resposta) + '</select>' +
+            '<button type="button" class="cfgMenu" data-campo="tipo_resposta" data-id="' + esc(m.id) + '">' +
+              esc(rotuloResposta(m.tipo_resposta)) + Icone.svg('baixo') + '</button>' +
           '</label>' +
           (m.tipo_resposta === 'numero'
             ? '<label class="cfgMini">Unidade' +
@@ -644,9 +655,11 @@ const Configuracoes = (() => {
               '</label>'
             : '') +
           '<label class="cfgMini">Periodicidade' +
-            '<select data-campo="periodicidade" data-id="' + esc(m.id) + '">' + opcoes(PERIODOS, m.periodicidade) + '</select>' +
+            '<button type="button" class="cfgMenu" data-campo="periodicidade" data-id="' + esc(m.id) + '">' +
+              esc(m.periodicidade || 'Mensal') + Icone.svg('baixo') + '</button>' +
           '</label>' +
-          '<label class="cfgAtivo"><input type="checkbox" data-campo="ativo" data-id="' + esc(m.id) + '"' + (m.ativo ? ' checked' : '') + '> Ativo</label>' +
+          '<label class="cfgAtivo"><input type="checkbox" data-campo="ativo" data-id="' + esc(m.id) + '"' + (m.ativo ? ' checked' : '') + '>' +
+            '<span class="chave" aria-hidden="true"></span> Ativo</label>' +
         '</div>' +
       '</div>' +
       '<button type="button" class="itemX" data-excluir="' + esc(m.id) + '" title="Excluir item">' + Icone.svg('fechar') + '</button>' +
@@ -670,12 +683,17 @@ const Configuracoes = (() => {
           if (linha) linha.classList.toggle('cfgOff', !m[k]);
           salvarModelo(m);
         });
-      } else if (campo.tagName === 'SELECT') {
-        campo.addEventListener('change', () => {
-          m[k] = campo.value;
-          if (k === 'tipo_resposta' && campo.value !== 'numero') m.unidade = null;
-          salvarModelo(m);
-          if (k === 'tipo_resposta') renderChecklists();
+      } else if (campo.tagName === 'BUTTON') {
+        // Resposta e periodicidade: menu flutuante no lugar do <select> do navegador.
+        campo.addEventListener('click', () => {
+          const lista = k === 'tipo_resposta' ? listaMenu(TIPOS_RESPOSTA) : listaMenu(PERIODOS);
+          App.menuFlutuante(campo, lista, m[k], v => {
+            m[k] = v;
+            if (k === 'tipo_resposta' && v !== 'numero') m.unidade = null;
+            salvarModelo(m);
+            // Muda a resposta (campo de unidade aparece/some) ou o texto do próprio botão.
+            renderChecklists();
+          });
         });
       } else {
         campo.addEventListener('input', () => {
@@ -816,23 +834,38 @@ const Configuracoes = (() => {
       '<label for="iTexto">Item</label>' +
       '<textarea id="iTexto" placeholder="Ex.: Lavar ou trocar os filtros de ar"></textarea>' +
       '<div class="grid2">' +
-        '<div><label for="iResposta">Tipo de resposta</label><select id="iResposta">' + opcoes(TIPOS_RESPOSTA, 'ok_nok_na') + '</select></div>' +
-        '<div><label for="iPeriodo">Periodicidade</label><select id="iPeriodo">' + opcoes(PERIODOS, 'Mensal') + '</select></div>' +
+        '<div><label for="iResposta">Tipo de resposta</label>' +
+          '<button type="button" class="cfgMenu cheio" id="iResposta" data-valor="ok_nok_na">' +
+            esc(rotuloResposta('ok_nok_na')) + Icone.svg('baixo') + '</button></div>' +
+        '<div><label for="iPeriodo">Periodicidade</label>' +
+          '<button type="button" class="cfgMenu cheio" id="iPeriodo" data-valor="Mensal">Mensal' + Icone.svg('baixo') + '</button></div>' +
       '</div>' +
       '<label for="iUnidade">Unidade (só para número)</label><input id="iUnidade" placeholder="°C, A, psi">' +
-      '<label class="cfgAtivo"><input type="checkbox" id="iAtivo" checked> Ativo</label>' +
+      '<label class="cfgAtivo"><input type="checkbox" id="iAtivo" checked><span class="chave" aria-hidden="true"></span> Ativo</label>' +
       '<div class="msg hide" id="iMsg" role="alert"></div>' +
       '<button type="button" class="bt pri" id="iSalvar">Adicionar item</button>' +
       '<button type="button" class="bt sec2" id="iFechar">Cancelar</button>'
     );
     const msg = j.el.querySelector('#iMsg');
     j.el.querySelector('#iFechar').addEventListener('click', j.fechar);
+
+    // Os dois botões abrem o menu flutuante do sistema (sem <select> nativo).
+    [['#iResposta', TIPOS_RESPOSTA], ['#iPeriodo', PERIODOS]].forEach(([sel, lista]) => {
+      const b = j.el.querySelector(sel);
+      b.addEventListener('click', () => {
+        App.menuFlutuante(b, listaMenu(lista), b.dataset.valor, v => {
+          b.dataset.valor = v;
+          b.innerHTML = esc(sel === '#iResposta' ? rotuloResposta(v) : v) + Icone.svg('baixo');
+        });
+      });
+    });
+
     j.el.querySelector('#iSalvar').addEventListener('click', async () => {
       const grupo = j.el.querySelector('#iGrupo').value.trim();
       const texto = j.el.querySelector('#iTexto').value.trim();
       if (grupo.length < 2) { msg.textContent = 'Escreva o grupo do item.'; msg.className = 'msg err'; return; }
       if (texto.length < 2) { msg.textContent = 'Escreva o texto do item.'; msg.className = 'msg err'; return; }
-      const resp = j.el.querySelector('#iResposta').value;
+      const resp = j.el.querySelector('#iResposta').dataset.valor;
       const maior = dados.modelos.filter(m => m.modelo === tipoSel)
         .reduce((t, m) => Math.max(t, Number(m.ordem) || 0), 0);
       const b = j.el.querySelector('#iSalvar');
@@ -842,7 +875,7 @@ const Configuracoes = (() => {
           modelo: tipoSel, ordem: maior + 1, grupo: grupo, item: texto,
           tipo_resposta: resp,
           unidade: resp === 'numero' ? j.el.querySelector('#iUnidade').value : null,
-          periodicidade: j.el.querySelector('#iPeriodo').value,
+          periodicidade: j.el.querySelector('#iPeriodo').dataset.valor,
           ativo: j.el.querySelector('#iAtivo').checked
         });
         dados.modelos.push(novo);
@@ -943,7 +976,7 @@ const Configuracoes = (() => {
     const tipo = p.tipo === 'material' ? 'material' : 'servico';
     return '<div class="cfgPreco"' + (p.id ? '' : ' data-novo="1"') + '>' +
       '<div class="cfgPrecoLinha">' +
-        '<input class="cfgPrecoNome" value="' + esc(p.servico || '') + '" placeholder="Nome (ex.: Higienização de split)" aria-label="Nome do preço">' +
+        '<input class="cfgPrecoNome" data-maiuscula value="' + esc(p.servico || '') + '" placeholder="Nome (ex.: Higienização de split)" aria-label="Nome do preço">' +
         '<input class="cfgPrecoValor" inputmode="decimal" value="' + esc(numeroTexto(p.valor)) + '" placeholder="0,00" aria-label="Valor">' +
       '</div>' +
       '<div class="cfgPrecoLinha cfgPrecoBaixo">' +

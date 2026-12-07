@@ -41,7 +41,8 @@ const Qr = (() => {
       '<div class="card centro">' +
         '<span class="selo info qrCod">' + App.esc(codigo) + '</span>' +
         '<h2 class="qrTipo">' + App.esc(r.tipo) + '</h2>' +
-        '<div class="qrSub">' + App.esc([r.local, r.cliente].filter(Boolean).join(' · ')) + '</div>' +
+        // Sem login, a página não mostra nada do cliente (nem o primeiro nome).
+        '<div class="qrSub">' + App.esc(r.local || '') + '</div>' +
         App.anel(dias, r.situacao) +
         '<div>' + App.selo(r.situacao) + '</div>' +
         '<div class="qrDatas">' +

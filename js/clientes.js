@@ -88,7 +88,7 @@ const Clientes = (() => {
     const v = c || { nome: '', telefone: '', endereco: '', genero: '', pessoa: 'fisica', contato_local: '' };
     const j = App.janela(
       '<h2>' + (novo ? 'Novo cliente' : esc(c.nome)) + '</h2>' +
-      '<label for="cNome">Nome</label><input id="cNome" value="' + esc(v.nome || '') + '">' +
+      '<label for="cNome">Nome</label><input id="cNome" data-maiuscula value="' + esc(v.nome || '') + '">' +
       '<div class="grid2">' +
         '<div><label for="cPessoa">Pessoa</label><select id="cPessoa">' +
           '<option value="fisica"' + (v.pessoa !== 'juridica' ? ' selected' : '') + '>Física (pessoa)</option>' +
@@ -104,7 +104,7 @@ const Clientes = (() => {
         '<input id="cContato" placeholder="Ex.: Maria" value="' + esc(v.contato_local || '') + '">' +
         '<p class="dica" style="margin-top:4px">As mensagens e os documentos saúdam este contato, não a empresa.</p></div>' +
       '<label for="cTel">Telefone (WhatsApp)</label><input id="cTel" inputmode="tel" value="' + esc(v.telefone || '') + '">' +
-      '<label for="cEnd">Endereço</label><input id="cEnd" value="' + esc(v.endereco || '') + '">' +
+      '<label for="cEnd">Endereço</label><input id="cEnd" data-maiuscula value="' + esc(v.endereco || '') + '">' +
       '<p class="dica">O plano (mensal ou PMOC), o valor, as datas e os aparelhos ficam em "Contrato", na ficha do cliente.</p>' +
       '<div class="msg hide" id="cMsg" role="alert"></div>' +
       '<button type="button" class="bt pri" id="cSalvar">Salvar</button>' +
@@ -266,7 +266,7 @@ const Clientes = (() => {
         '<div><label for="aBtus">BTUs</label><input id="aBtus" inputmode="numeric" placeholder="12000"></div>' +
         '<div><label for="aInt">Manutenção a cada (meses)</label><input id="aInt" inputmode="numeric" value="6"></div>' +
       '</div>' +
-      '<label for="aLocal">Onde fica (local)</label><input id="aLocal" placeholder="Sala, recepção, quarto…">' +
+      '<label for="aLocal">Onde fica (local)</label><input id="aLocal" data-maiuscula placeholder="Sala, recepção, quarto…">' +
       '<div class="msg hide" id="aMsg" role="alert"></div>' +
       '<button type="button" class="bt pri" id="aSalvar">Salvar aparelho</button>' +
       '<button type="button" class="bt sec2" id="aFechar">Cancelar</button>'
@@ -388,6 +388,50 @@ const Clientes = (() => {
     }
   }
 
+  // Sem o ajudante, a senha do cliente é trocada no próprio Supabase. O e-mail é falso
+  // (@ng-ar.invalid), então "Send password recovery" nunca chega: use Reset password ou
+  // exclua o usuário e crie de novo.
+  function mostraResetCliente(pes) {
+    const email = String(pes.usuario || '').trim().toLowerCase() + CFG.DOMINIO_CONTA;
+    const j = App.janela(
+      '<h2>Redefinir senha do cliente</h2>' +
+      '<p>Sem o ajudante ligado, a senha é trocada no próprio Supabase:</p>' +
+      '<div class="cfgPassos">' +
+        '<p><b>1.</b> Abra o Supabase e vá em <b>Authentication &gt; Users</b>.</p>' +
+        '<p><b>2.</b> Ache o e-mail <b>' + esc(email) + '</b>.</p>' +
+        '<p><b>3.</b> Abra o usuário e use <b>Reset password</b> (ou o menu do usuário) para definir a senha nova.</p>' +
+        '<p><b>4.</b> Se não aparecer a opção de redefinir, use <b>Delete user</b> e crie de novo com ' +
+          '<b>Add user</b> e <b>Auto Confirm User</b> e a senha nova.</p>' +
+      '</div>' +
+      '<p class="dica">Não use <b>Send password recovery</b>: o endereço ' + esc(CFG.DOMINIO_CONTA) +
+        ' é só um nome de usuário, não é uma caixa de e-mail de verdade.</p>' +
+      '<p class="dica">Ao criar de novo com o mesmo e-mail, o banco liga a conta ao cliente sozinho.</p>' +
+      '<button type="button" class="bt pri" id="aEntendi">Entendi</button>'
+    );
+    j.el.querySelector('#aEntendi').addEventListener('click', j.fechar);
+  }
+
+  function resetSenhaCliente(pes) {
+    if (!pes) return;
+    if (!BD.ajudanteLigado) { mostraResetCliente(pes); return; }
+    const senha = senhaProvisoria();
+    BD.ajudante('redefinirSenha', { usuario_id: pes.id, senha: senha })
+      .then(() => mostraAcesso(pes.usuario, senha, 'Passe a senha provisória. No próximo acesso o sistema pede para trocar.'))
+      .catch(e => recadoDepois(e.message || 'Não deu para redefinir a senha.', 'err'));
+  }
+
+  async function ativarAcessoCliente(c, pes, novo, botao) {
+    botao.disabled = true;
+    try {
+      await BD.clienteAcessoAtivar(pes.id, novo);
+      recadoDepois(novo ? 'Acesso do cliente ativado.' : 'Acesso do cliente desativado. O histórico continua.', 'ok');
+      App.ir('clientes', { clienteId: c.id });
+    } catch (e) {
+      botao.disabled = false;
+      recadoDepois(e.message || 'Não deu para alterar o acesso.', 'err');
+    }
+  }
+
   // ---------- ficha do cliente ----------
   function linhaAparelho(a) {
     return '<button type="button" class="listaBt" data-codigo="' + esc(a.codigo) + '">' +
@@ -406,12 +450,19 @@ const Clientes = (() => {
     const pronto = !!pes.auth_id;
     return '<div class="acesso"><b>Acesso do cliente</b>' +
       '<p class="dica" style="margin:4px 0 0">Usuário</p>' +
-      '<div class="usuario">' + esc(pes.usuario) + '</div>' +
+      '<div class="usuario">' + esc(pes.usuario) +
+        (pes.ativo ? '' : '<span class="selo ruim" style="margin-left:8px">Desativado</span>') + '</div>' +
       '<p class="dica">' + (pronto
         ? 'Conta criada. A senha provisória foi mostrada na hora de criar.'
         : 'Conta ainda não criada: ' + (BD.ajudanteLigado
             ? 'use o botão abaixo. O sistema gera uma senha nova.'
             : 'o ajudante (tarefa 07) precisa estar ligado para criar o login.')) + '</p></div>' +
+      // Os mesmos botões da Equipe: senha nova e ativar/desativar o acesso.
+      '<div class="acessoBts">' +
+        '<button type="button" class="miniBt" id="bSenhaCli">Redefinir senha</button>' +
+        '<button type="button" class="miniBt" id="bAtivarCli" data-novo="' + (pes.ativo ? '0' : '1') + '">' +
+          (pes.ativo ? 'Desativar acesso' : 'Ativar acesso') + '</button>' +
+      '</div>' +
       (pronto || !BD.ajudanteLigado ? '' : '<button type="button" class="bt sec2" id="bCriarConta">Criar a conta</button>');
   }
 
@@ -530,6 +581,13 @@ const Clientes = (() => {
 
     const bCriarConta = el.querySelector('#bCriarConta');
     if (bCriarConta) bCriarConta.addEventListener('click', () => criarContaExistente(c, pes, bCriarConta));
+
+    const bSenhaCli = el.querySelector('#bSenhaCli');
+    if (bSenhaCli) bSenhaCli.addEventListener('click', () => resetSenhaCliente(pes));
+
+    const bAtivarCli = el.querySelector('#bAtivarCli');
+    if (bAtivarCli) bAtivarCli.addEventListener('click', () =>
+      ativarAcessoCliente(c, pes, bAtivarCli.dataset.novo === '1', bAtivarCli));
 
     const bEtq = el.querySelector('#bEtiquetas');
     bEtq.addEventListener('click', async () => {

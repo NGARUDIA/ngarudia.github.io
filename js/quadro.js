@@ -2,8 +2,8 @@
    quadro.js — a tela inicial do escritório (Thais).
    Um quadro só, da esquerda para a direita: Pedido → Orçamento → Agendado → Em campo →
    Concluído. "Pago" fica na tela do Dinheiro (por isso não aparece aqui).
-   • Arrastar o cartão muda a etapa (computador). No celular, tocar no cartão abre a
-     janela com os botões de etapa — o mesmo caminho, só com cliques.
+   • Arrastar o cartão muda a etapa, só na horizontal (mouse ou dedo), e o sistema pergunta
+     antes de mudar. Tocar no cartão abre a janela, que também tem os botões de etapa.
    • "+ Novo serviço": cliente, aparelho(s), o que fazer, data e técnico (os dois últimos
      podem ficar em branco: o serviço entra em Pedido).
    • No cartão: orçamento (itens e valores) e o botão "Enviar ao cliente".
@@ -27,7 +27,8 @@ const Quadro = (() => {
   let dados = null;      // { servicos, clientes, aparelhos, equipe, documentos, precos }
   let busca = '';
   let elAtual = null;
-  let arrastando = null;
+  let arrastando = null;       // id do serviço enquanto o cartão está sendo arrastado
+  let ignoraCliqueAte = 0;
   let timerAtualizar = null;   // recarrega sozinho a cada 30 s
   let atualizando = false;     // evita duas buscas ao mesmo tempo
 
@@ -130,7 +131,7 @@ const Quadro = (() => {
       s.data ? App.dataBR(s.data) : '',
       s.tecnico_id ? (tecnicoDe(s.tecnico_id) || {}).nome : ''
     ].filter(Boolean);
-    return '<button type="button" class="tij ' + cor + '" draggable="true" data-id="' + esc(s.id) + '">' +
+    return '<button type="button" class="tij ' + cor + '" data-id="' + esc(s.id) + '">' +
       '<b>' + esc((clienteDe(s.cliente_id) || {}).nome || 'Cliente') + '</b>' +
       '<small>' + esc(s.descricao || 'Sem descrição') + '</small>' +
       (partes.length ? '<small>' + esc(partes.join(' · ')) + '</small>' : '') +
@@ -148,7 +149,11 @@ const Quadro = (() => {
   function ligaCartoes() {
     const q = elAtual.querySelector('#qQuadro');
     q.querySelectorAll('.tij').forEach(b => {
-      b.addEventListener('click', () => abrirServico(b.dataset.id));
+      b.addEventListener('click', () => {
+        // Soltar um arraste também gera um "clique": ignora, para não abrir o serviço.
+        if (Date.now() < ignoraCliqueAte) return;
+        abrirServico(b.dataset.id);
+      });
     });
   }
 
@@ -219,41 +224,14 @@ const Quadro = (() => {
       '<div id="qKpis">' + kpisHTML() + '</div>' +
       '<div class="quadro" id="qQuadro"></div>' +
       '<div id="qMsg" class="msg hide" role="alert"></div>' +
-      '<p class="dica centro">Arraste o cartão para a etapa ao lado. No celular, toque no cartão.</p>';
+      '<p class="dica centro">Arraste o cartão para os lados para mudar a etapa. Toque nele para abrir.</p>';
 
     const campo = el.querySelector('#qBusca');
     campo.addEventListener('input', () => { busca = campo.value; pintaQuadro(); });
     el.querySelector('#qNovo').addEventListener('click', novo);
 
     const q = el.querySelector('#qQuadro');
-    q.addEventListener('dragstart', ev => {
-      const c = ev.target.closest('.tij');
-      if (!c) return;
-      arrastando = c.dataset.id;
-      try { ev.dataTransfer.setData('text/plain', arrastando); } catch (e) { /* navegador antigo */ }
-      ev.dataTransfer.effectAllowed = 'move';
-    });
-    q.addEventListener('dragend', () => {
-      arrastando = null;
-      q.querySelectorAll('.col').forEach(c => c.classList.remove('porCima'));
-    });
-    q.addEventListener('dragover', ev => {
-      const col = ev.target.closest('.col');
-      if (!col) return;
-      ev.preventDefault();
-      col.classList.add('porCima');
-    });
-    q.addEventListener('dragleave', ev => {
-      const col = ev.target.closest('.col');
-      if (col) col.classList.remove('porCima');
-    });
-    q.addEventListener('drop', ev => {
-      const col = ev.target.closest('.col');
-      if (!col) return;
-      ev.preventDefault();
-      col.classList.remove('porCima');
-      if (arrastando) mover(arrastando, col.dataset.etapa);
-    });
+    ligaArraste(q);
 
     pintaQuadro();
   }
@@ -300,7 +278,119 @@ const Quadro = (() => {
     } catch (e) { /* sem preços novos, as sugestões antigas continuam */ }
   }
 
-  // ---------- mudar de etapa (clique ou arrasto) ----------
+
+  // ---------- arrastar só na horizontal (mouse e dedo, com Pointer Events) ----------
+  // O cartão só anda para os lados: o eixo vertical fica preso, e o CSS (touch-action: pan-y)
+  // deixa o dedo rolar a página para cima e para baixo normalmente. O arraste só começa depois
+  // de mover alguns pixels; antes disso é um toque simples e abre o serviço.
+  const LIMIAR = 8;
+
+  function colunaSobre(card) {
+    const r = card.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const cols = elAtual ? elAtual.querySelectorAll('#qQuadro .col') : [];
+    for (const c of cols) {
+      const cr = c.getBoundingClientRect();
+      if (x >= cr.left && x <= cr.right) return c;
+    }
+    return null;
+  }
+
+  function ligaArraste(q) {
+    let g = null;   // gesto em andamento
+
+    function marca(col) {
+      q.querySelectorAll('.col.porCima').forEach(c => { if (c !== col) c.classList.remove('porCima'); });
+      if (col) col.classList.add('porCima');
+    }
+    function aplica() {
+      const dx = g.x - g.x0 + (q.scrollLeft - g.rolagem0);
+      g.card.style.transform = 'translateX(' + dx + 'px)';
+      marca(colunaSobre(g.card));
+    }
+    // Perto da borda, o quadro rola sozinho (no celular as colunas são largas).
+    function rolar() {
+      if (!g || !g.arrasta) return;
+      const r = q.getBoundingClientRect();
+      let passo = 0;
+      if (q.scrollWidth > q.clientWidth + 1) {
+        if (g.x > r.right - 40) passo = 12;
+        else if (g.x < r.left + 40) passo = -12;
+      }
+      if (passo) { q.scrollLeft += passo; aplica(); }
+      g.quadro = requestAnimationFrame(rolar);
+    }
+    function limpa() {
+      if (!g) return;
+      cancelAnimationFrame(g.quadro);
+      g.card.classList.remove('arrastando');
+      g.card.style.transform = '';
+      try { g.card.releasePointerCapture(g.id); } catch (e) { /* já solto */ }
+      marca(null);
+      arrastando = null;
+      g = null;
+    }
+
+    q.addEventListener('pointerdown', ev => {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      if (g) limpa();   // um gesto anterior que não terminou não pode travar o próximo
+      const card = ev.target.closest('.tij');
+      if (!card) return;
+      g = { card: card, sid: card.dataset.id, id: ev.pointerId, x0: ev.clientX, x: ev.clientX,
+            y0: ev.clientY, rolagem0: q.scrollLeft, arrasta: false, quadro: 0 };
+    });
+
+    q.addEventListener('pointermove', ev => {
+      if (!g || ev.pointerId !== g.id) return;
+      g.x = ev.clientX;
+      if (!g.arrasta) {
+        const dx = Math.abs(ev.clientX - g.x0);
+        const dy = Math.abs(ev.clientY - g.y0);
+        if (dx < LIMIAR) return;
+        if (dy > dx) { g = null; return; }   // gesto de rolar a página: não é arraste
+        g.arrasta = true;
+        arrastando = g.sid;
+        try { g.card.setPointerCapture(g.id); } catch (e) { /* sem captura, segue mesmo assim */ }
+        g.card.classList.add('arrastando');
+        g.quadro = requestAnimationFrame(rolar);
+      }
+      ev.preventDefault();
+      aplica();
+    });
+
+    function solta(ev) {
+      if (!g || ev.pointerId !== g.id) return;
+      const gesto = g;
+      if (!gesto.arrasta) { g = null; return; }
+      ignoraCliqueAte = Date.now() + 350;
+      const col = ev.type === 'pointerup' ? colunaSobre(gesto.card) : null;
+      limpa();
+      if (col) perguntarMover(gesto.sid, col.dataset.etapa);
+    }
+    q.addEventListener('pointerup', solta);
+    q.addEventListener('pointercancel', solta);
+    // Se o menu do botão direito (ou outro) interromper, não deixa o cartão preso no ar.
+    q.addEventListener('contextmenu', () => { if (g && g.arrasta) limpa(); });
+  }
+
+  // Pergunta dentro do app antes de mudar. Cancelar não mexe em nada: o cartão já voltou ao lugar.
+  function perguntarMover(id, etapa) {
+    const s = (dados.servicos || []).find(x => x.id === id);
+    if (!s || s.etapa === etapa) return;
+    const nome = (clienteDe(s.cliente_id) || {}).nome || 'cliente';
+    const j = App.janela(
+      '<h2>Mudar de etapa?</h2>' +
+      '<p>Mudar o serviço de <b>' + esc(nome) + '</b>' + (s.descricao ? ' (' + esc(s.descricao) + ')' : '') +
+        ' de <b>' + esc(etapaDe(s.etapa).nome) + '</b> para <b>' + esc(etapaDe(etapa).nome) + '</b>?</p>' +
+      '<div class="etapaBt">' +
+        '<button type="button" class="bt sec2" id="mvNao">Cancelar</button>' +
+        '<button type="button" class="bt pri" id="mvSim">Mudar</button>' +
+      '</div>');
+    j.el.querySelector('#mvNao').addEventListener('click', j.fechar);
+    j.el.querySelector('#mvSim').addEventListener('click', () => { j.fechar(); mover(id, etapa); });
+  }
+
+  // ---------- mudar de etapa (depois do "Mudar") ----------
   async function mover(id, etapa) {
     const s = (dados.servicos || []).find(x => x.id === id);
     if (!s || s.etapa === etapa) return;
@@ -392,7 +482,7 @@ const Quadro = (() => {
         (contato ? ' · ' + esc(contato) : '') + '</p>' +
       (aps.length ? '<p class="dica">' + Icone.svg('aparelhos') + ' ' + esc(aps.map(a => a.codigo + ' · ' + a.tipo + (a.local ? ' (' + a.local + ')' : '')).join('; ')) + '</p>' : '') +
       '<label for="sDesc">O que fazer</label>' +
-      '<textarea id="sDesc">' + esc(s.descricao || '') + '</textarea>' +
+      '<textarea id="sDesc" data-maiuscula>' + esc(s.descricao || '') + '</textarea>' +
       '<div class="grid2">' +
         '<div><label for="sData">Data</label><input id="sData" type="date" value="' + esc(s.data || '') + '"></div>' +
         '<div><label for="sTec">Técnico</label><select id="sTec">' +
@@ -619,7 +709,7 @@ const Quadro = (() => {
       '<div class="rot">Aparelho(s)</div>' +
       '<div id="nAps" class="card" style="padding:4px 12px"></div>' +
       '<label for="nDesc">O que fazer</label>' +
-      '<textarea id="nDesc" placeholder="Ex.: não está gelando; orçar 3 splits; limpeza…"></textarea>' +
+      '<textarea id="nDesc" data-maiuscula placeholder="Ex.: não está gelando; orçar 3 splits; limpeza…"></textarea>' +
       '<div class="grid2">' +
         '<div><label for="nData">Data (pode ficar em branco)</label><input id="nData" type="date"></div>' +
         '<div><label for="nTec">Técnico (pode ficar em branco)</label><select id="nTec">' +

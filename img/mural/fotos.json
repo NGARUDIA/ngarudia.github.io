@@ -1,0 +1,5 @@
+{
+  "_ajuda": "Coloque as fotos nesta pasta e liste cada uma em 'fotos' com src e legenda. Sem fotos, o site mostra os espaços de exemplo do site antigo.",
+  "_exemplo": { "src": "img/mural/exemplo.jpg", "legenda": "Manutenção de splitão · data center", "link": "https://instagram.com/..." },
+  "fotos": []
+}

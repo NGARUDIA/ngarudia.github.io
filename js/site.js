@@ -17,7 +17,8 @@ const Site = (() => {
     whatsapp: '5534997777533',
     email: 'ngarcondicionado25@gmail.com',
     endereco: 'Rua do Conde, 866, Pacaembu, Uberlândia/MG',
-    instagram: ''
+    instagram: '',
+    atendimento: ''
   };
 
   let dados = Object.assign({}, PADRAO);
@@ -90,6 +91,14 @@ const Site = (() => {
       a.href = 'https://instagram.com/' + insta;
       const b = a.querySelector('b');
       if (b) b.textContent = '@' + insta;
+    });
+
+    // Horário de atendimento (Configurações > Empresa). Sem dado, o cartão fica escondido.
+    document.querySelectorAll('#telaSite [data-atend]').forEach(el => {
+      const txt = String(dados.atendimento || '').trim();
+      el.style.display = txt ? '' : 'none';
+      const b = el.querySelector('b');
+      if (b) b.textContent = txt;
     });
   }
 
@@ -175,6 +184,55 @@ const Site = (() => {
     }
   }
 
+  // ---------- mural de fotos ----------
+  // Fotos fixas: a lista fica em img/mural/fotos.json ([{ "src": "...", "legenda": "..." }]).
+  // Sem arquivo ou sem fotos, aparecem os espaços de exemplo do site antigo.
+  // Com o ajudante ligado, a ação "instaFotos" pode trocar por fotos do Instagram (veja abaixo).
+  function montarMural(fotos) {
+    const alvo = $('siteFotos');
+    if (!alvo) return;
+    const lista = (fotos || []).filter(f => f && f.src);
+    if (!lista.length) {
+      alvo.innerHTML = Array.from({ length: 6 }, () =>
+        '<figure class="siteFoto siteFotoVazia"><div class="siteFotoVaziaIc">' + Icone.svg('foto') + '</div>' +
+        '<figcaption>Foto do serviço</figcaption></figure>').join('');
+      return;
+    }
+    alvo.innerHTML = lista.map(f => {
+      const legenda = f.legenda ? '<figcaption>' + App.esc(f.legenda) + '</figcaption>' : '';
+      const dentro = '<img loading="lazy" src="' + App.esc(f.src) + '" alt="' + App.esc(f.legenda || 'Serviço realizado') + '">' + legenda;
+      return f.link
+        ? '<a class="siteFoto" href="' + App.esc(f.link) + '" target="_blank" rel="noopener">' + dentro + '</a>'
+        : '<figure class="siteFoto">' + dentro + '</figure>';
+    }).join('');
+  }
+
+  async function carregarMural() {
+    // Já deixa os espaços de exemplo enquanto a lista não chega.
+    montarMural([]);
+    try {
+      const r = await fetch('img/mural/fotos.json', { cache: 'no-store' });
+      if (!r.ok) return;
+      const j = await r.json();
+      if (j && Array.isArray(j.fotos) && j.fotos.length) montarMural(j.fotos);
+    } catch (e) {
+      /* sem a lista: ficam os espaços de exemplo */
+    }
+  }
+
+  // Ponto pronto para as fotos do Instagram: quando o ajudante tiver a ação "instaFotos"
+  // (com o token guardado na aba DADOS), elas entram no lugar das fotos fixas. Sem o
+  // ajudante ligado, não faz nada. O token não fica no site.
+  async function instaFotos() {
+    if (typeof BD === 'undefined' || !BD.ajudanteLigado) return;
+    try {
+      const d = await BD.ajudante('instaFotos', {});
+      if (d && Array.isArray(d.fotos) && d.fotos.length) montarMural(d.fotos);
+    } catch (e) {
+      /* ajudante sem a ação ou Instagram fora do ar: o mural fixo continua */
+    }
+  }
+
   // ---------- enfeites do site ----------
   function ligarEnfeites() {
     const topo = $('siteTopo');
@@ -197,6 +255,12 @@ const Site = (() => {
     const form = $('siteOrc');
     if (form) form.addEventListener('submit', enviar);
 
+    // O logo animado (marca.js): a entrada com o vento "soprando", como no site antigo.
+    if (typeof Marca !== 'undefined') Marca.desenhar($('telaSite'));
+
+    // Mural fixo primeiro; se o ajudante tiver as fotos do Instagram, elas substituem.
+    carregarMural().then(instaFotos);
+
     // Os blocos aparecem ao rolar (sem biblioteca).
     if ('IntersectionObserver' in window) {
       const obs = new IntersectionObserver(lista => lista.forEach(x => {
@@ -213,5 +277,5 @@ const Site = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligarEnfeites);
   else ligarEnfeites();
 
-  return { abrir, visivel, pintarIcones };
+  return { abrir, visivel, pintarIcones, instaFotos };
 })();

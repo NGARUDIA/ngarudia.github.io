@@ -46,13 +46,14 @@ try {
   <div class="siteTopo" id="siteTopo">
     <div class="siteWrap siteTopoIn">
       <a href="#inicio" class="siteLogo" aria-label="NG Ar Condicionado — início">
-        <img class="siteLogoClaro" src="img/logo-ng.png" alt="NG Ar Condicionado">
-        <img class="siteLogoEscuro" src="img/logo-ng-branco.png" alt="NG Ar Condicionado">
+        <!-- O mesmo logo animado do site antigo: o vento "sopra" e o nome aparece. -->
+        <span class="ng-logo intro" data-marca data-txt="1"></span>
       </a>
       <nav class="siteNav" id="siteNav" aria-label="Seções do site">
         <a href="#servicos">Serviços</a>
         <a href="#pmoc">PMOC</a>
-        <a href="#como">Como trabalhamos</a>
+        <a href="#sobre">Sobre</a>
+        <a href="#mural">Mural</a>
         <a href="#contato">Contato</a>
         <button type="button" class="siteNavTema" data-tema-bt="texto">Tema escuro</button>
       </nav>
@@ -86,8 +87,7 @@ try {
       </div>
       <div class="siteSimbolo">
         <div class="siteBola">
-          <img class="siteBolaClaro" src="img/logo-ng-simbolo.png" alt="">
-          <img class="siteBolaEscuro" src="img/logo-ng-branco.png" alt="">
+          <span class="ng-logo intro siteBolaMarca" data-marca style="--size:1.5" aria-hidden="true"></span>
         </div>
         <div class="siteFlutua cf1"><b>Atendimento rápido</b>Em até 6 horas úteis para clientes com contrato de manutenção.</div>
         <div class="siteFlutua cf2"><b>Ordem de serviço digital</b>Fotos de antes e depois e assinatura no local.</div>
@@ -152,6 +152,27 @@ try {
     </div>
   </section>
 
+  <section id="sobre">
+    <div class="siteWrap">
+      <span class="siteRotulo">Sobre a NG</span>
+      <h2 class="siteRevelar">Quem cuida do seu ar-condicionado</h2>
+      <div class="siteSobre">
+        <div>
+          <p class="siteLead siteRevelar">A NG Ar Condicionado é de Uberlândia e atende empresas, clínicas, hospitais, comércio e residências na cidade e na região.</p>
+          <p class="siteRevelar">Instalação, manutenção preventiva e corretiva, higienização e PMOC, com equipe própria, ferramental completo e cada visita registrada em ordem de serviço. Do split da sala ao chiller do hospital.</p>
+          <p class="siteRevelar">Para clientes com contrato de manutenção, o plantão atende urgências em até 6 horas úteis.</p>
+        </div>
+        <div class="siteRevelar">
+          <h3>Áreas atendidas</h3>
+          <div class="sitePublico">
+            <span>Hospitais e clínicas</span><span>Escritórios</span><span>Comércio</span>
+            <span>Indústria e logística</span><span>Escolas</span><span>Condomínios</span><span>Residências</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section id="como">
     <div class="siteWrap">
       <span class="siteRotulo">Como trabalhamos</span>
@@ -162,10 +183,20 @@ try {
         <div class="siteEtapa siteRevelar"><h3>Execução</h3><p>Serviço com ordem de serviço, fotos de antes e depois e assinatura.</p></div>
         <div class="siteEtapa siteRevelar"><h3>Acompanhamento</h3><p>Relatório técnico e lembrete da próxima manutenção.</p></div>
       </div>
-      <div class="sitePublico siteRevelar">
-        <span>Hospitais e clínicas</span><span>Escritórios</span><span>Comércio</span>
-        <span>Indústria e logística</span><span>Escolas</span><span>Condomínios</span><span>Residências</span>
-      </div>
+    </div>
+  </section>
+
+  <section class="siteMural" id="mural">
+    <div class="siteWrap">
+      <span class="siteRotulo">Mural</span>
+      <h2 class="siteRevelar">Serviços realizados</h2>
+      <p class="siteLead siteRevelar">Alguns trabalhos da nossa equipe.</p>
+      <div class="siteFotos" id="siteFotos"></div>
+      <p class="siteMuralInsta">
+        <a class="siteBtn siteCont" id="siteVerInsta" data-insta target="_blank" rel="noopener" href="#" style="display:none">
+          <span data-ico="instagram"></span>Ver mais no Instagram
+        </a>
+      </p>
     </div>
   </section>
 
@@ -205,6 +236,10 @@ try {
             <span class="siteIc"><span data-ico="instagram"></span></span>
             <span><small>Instagram</small><b></b></span>
           </a>
+          <div class="siteCanal" data-atend style="display:none">
+            <span class="siteIc"><span data-ico="relogio"></span></span>
+            <span><small>Atendimento</small><b></b></span>
+          </div>
         </div>
       </div>
 
@@ -239,7 +274,7 @@ try {
   <div class="siteRodape">
     <div class="siteWrap siteRodapeIn">
       <div>
-        <img src="img/logo-ng-branco.png" alt="NG Ar Condicionado">
+        <span class="ng-logo siteRodapeMarca" data-marca data-txt="1" style="--size:.38"></span>
         <p>Instalação, manutenção e PMOC de sistemas de ar-condicionado.</p>
       </div>
       <div>
@@ -249,7 +284,8 @@ try {
       </div>
       <div class="siteRodapeLinks">
         <a href="#entrar">Entrar</a><br>
-        <a href="#contato">Contato</a>
+        <a href="#contato">Contato</a><br>
+        <a data-insta target="_blank" rel="noopener" href="#" style="display:none">Instagram</a>
       </div>
     </div>
   </div>
