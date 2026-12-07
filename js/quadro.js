@@ -28,6 +28,8 @@ const Quadro = (() => {
   let busca = '';
   let elAtual = null;
   let arrastando = null;
+  let timerAtualizar = null;   // recarrega sozinho a cada 30 s
+  let atualizando = false;     // evita duas buscas ao mesmo tempo
 
   const esc = App.esc;
 
@@ -37,8 +39,27 @@ const Quadro = (() => {
   function aparelhoDe(id) { return (dados.aparelhos || []).find(a => a.id === id); }
   function tecnicoDe(id) { return (dados.equipe || []).find(p => p.id === id); }
 
+  // O orçamento trabalha com quantidade × valor (material em metros, quilos…).
+  function valorItem(i) {
+    if (!i) return 0;
+    const qtd = Number(i.quantidade || i.qtd || 1) || 1;
+    return (Number(i.valor) || 0) * qtd;
+  }
   function valorItens(itens) {
-    return (itens || []).reduce((t, i) => t + Number(i && i.valor ? i.valor : 0), 0);
+    return (itens || []).reduce((t, i) => t + valorItem(i), 0);
+  }
+
+  // "Atualizado às 14:32" (discreto, embaixo do título).
+  function horaAgora() {
+    const d = new Date();
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function atualizadoHTML() {
+    return '<p class="atualizado" id="qAtualizado" aria-live="polite"></p>';
+  }
+  function marcaAtualizado() {
+    const el = elAtual && elAtual.querySelector('#qAtualizado');
+    if (el) el.textContent = 'Atualizado às ' + horaAgora();
   }
 
   // A data de hoje no fuso do computador (o mesmo dia que a pessoa está vendo).
@@ -139,16 +160,63 @@ const Quadro = (() => {
     ligaCartoes();
   }
 
+  function pintaKpis() {
+    const k = elAtual && elAtual.querySelector('#qKpis');
+    if (k) k.innerHTML = kpisHTML();
+  }
+
+  // ---------- atualização sozinha (30 s e quando volta para a aba) ----------
+  // Só desenha de novo o quadro e os números: a busca e a janela aberta ficam como estão.
+  async function atualizarSilencioso() {
+    if (!elAtual || !document.contains(elAtual)) return;
+    if (document.hidden || atualizando) return;
+    // Janela de serviço aberta (ou cartão sendo arrastado): não mexe em nada.
+    if (document.querySelector('.janelaFundo') || arrastando) return;
+    atualizando = true;
+    try {
+      const d = await BD.quadroDados();
+      if (!elAtual || !document.contains(elAtual)) return;
+      dados.servicos = d.servicos;
+      dados.clientes = d.clientes;
+      dados.aparelhos = d.aparelhos;
+      dados.equipe = d.equipe;
+      dados.documentos = d.documentos;
+      pintaKpis();
+      pintaQuadro();
+      marcaAtualizado();
+    } catch (e) {
+      // Sem sinal: o quadro continua com o que está na tela; a próxima volta tenta de novo.
+    } finally {
+      atualizando = false;
+    }
+  }
+
+  function aoVoltarParaAba() {
+    if (document.visibilityState === 'visible') atualizarSilencioso();
+  }
+
+  function ligarAtualizacao() {
+    desligarAtualizacao();
+    timerAtualizar = setInterval(atualizarSilencioso, 30000);
+    document.addEventListener('visibilitychange', aoVoltarParaAba);
+  }
+
+  function desligarAtualizacao() {
+    if (timerAtualizar) { clearInterval(timerAtualizar); timerAtualizar = null; }
+    document.removeEventListener('visibilitychange', aoVoltarParaAba);
+  }
+
   // ---------- a tela ----------
   function desenhar(el) {
     elAtual = el;
     el.innerHTML =
       App.cabecalho('Quadro de serviços', 'Escritório') +
+      atualizadoHTML() +
       '<div class="busca">' +
         '<input id="qBusca" type="search" placeholder="Buscar cliente, aparelho ou código NG-…" value="' + esc(busca) + '" aria-label="Buscar no quadro">' +
         '<button type="button" class="bt pri" id="qNovo">+ Novo serviço</button>' +
       '</div>' +
-      kpisHTML() +
+      '<div id="qKpis">' + kpisHTML() + '</div>' +
       '<div class="quadro" id="qQuadro"></div>' +
       '<div id="qMsg" class="msg hide" role="alert"></div>' +
       '<p class="dica centro">Arraste o cartão para a etapa ao lado. No celular, toque no cartão.</p>';
@@ -206,6 +274,8 @@ const Quadro = (() => {
       // Preços sugeridos são um extra: se o sql/13 ainda não rodou, o quadro funciona sem eles.
       try { dados.precos = await BD.precos(); } catch (e) { dados.precos = []; }
       desenhar(el);
+      marcaAtualizado();
+      ligarAtualizacao();
     } catch (e) {
       erroTela(el, e.message || 'Não deu para buscar o quadro.');
     }
@@ -214,10 +284,20 @@ const Quadro = (() => {
   async function recarregar() {
     try {
       dados = await BD.quadroDados();
+      try { dados.precos = await BD.precos(); } catch (e) { /* mantém os preços que já tem */ }
       desenhar(elAtual);
+      marcaAtualizado();
     } catch (e) {
       aviso(e.message || 'Não deu para atualizar o quadro.', 'err');
     }
+  }
+
+  // A tela Configurações mudou um preço: a próxima sugestão já usa o valor novo.
+  async function recarregarPrecos() {
+    try {
+      if (!dados) return;
+      dados.precos = await BD.precos();
+    } catch (e) { /* sem preços novos, as sugestões antigas continuam */ }
   }
 
   // ---------- mudar de etapa (clique ou arrasto) ----------
@@ -242,8 +322,17 @@ const Quadro = (() => {
   function itensDoModal(j) {
     return Array.from(j.el.querySelectorAll('.itemOrc')).map(linha => {
       const descricao = linha.querySelector('.desc').value.trim();
+      const qtd = App.numero(linha.querySelector('.qtd').value);
       const valor = App.numero(linha.querySelector('.num').value);
-      return { descricao: descricao || 'Item', valor: isFinite(valor) ? valor : 0 };
+      const item = {
+        descricao: descricao || 'Item',
+        quantidade: isFinite(qtd) && qtd > 0 ? qtd : 1,
+        valor: isFinite(valor) ? valor : 0
+      };
+      // Tipo e unidade só entram quando vieram da tabela de preços (itens antigos não têm).
+      if (linha.dataset.tipo === 'material') item.tipo = 'material';
+      if (linha.dataset.unidade) item.unidade = linha.dataset.unidade;
+      return item;
     });
   }
 
@@ -257,25 +346,33 @@ const Quadro = (() => {
   }
 
   // Preços sugeridos (Configurações > Preços): a lista aparece enquanto digita e o toque
-  // preenche a descrição e o valor. Sem preço cadastrado, o item funciona como antes.
+  // preenche a descrição, o tipo, a unidade e o valor. Serviços e materiais vêm juntos.
+  function nomeTipo(p) { return p.tipo === 'material' ? 'Material' : 'Serviço'; }
+
   function sugestoesHTML(texto) {
     const alvo = App.normaliza(texto).trim();
     if (!alvo) return '';
     return (dados.precos || [])
       .filter(p => App.normaliza(p.servico).indexOf(alvo) >= 0)
-      .slice(0, 6)
-      .map(p => '<button type="button" class="sugBt" data-nome="' + esc(p.servico) + '" data-valor="' + esc(String(p.valor)) + '">' +
-        '<b>' + esc(p.servico) + '</b><span>' + esc(App.dinheiro(p.valor)) + '</span></button>')
+      .slice(0, 8)
+      .map(p => '<button type="button" class="sugBt" data-nome="' + esc(p.servico) + '" data-valor="' + esc(String(p.valor)) +
+        '" data-tipo="' + esc(p.tipo === 'material' ? 'material' : 'servico') + '" data-unidade="' + esc(p.unidade || '') + '">' +
+        '<b>' + esc(p.servico) + '</b>' +
+        '<span>' + esc(nomeTipo(p) + (p.unidade && p.unidade !== 'un' ? ' · ' + p.unidade : '') + ' · ' + App.dinheiro(p.valor)) + '</span></button>')
       .join('');
   }
 
   function linhaItem(it) {
-    return '<div class="itemOrc">' +
+    const tipo = it.tipo === 'material' ? 'material' : 'servico';
+    const unidade = it.unidade || '';
+    return '<div class="itemOrc" data-tipo="' + esc(tipo) + '" data-unidade="' + esc(unidade) + '">' +
       '<div class="itemOrcDesc">' +
-        '<input class="desc" placeholder="O que é (ex.: capacitor)" value="' + esc(it.descricao) + '">' +
+        '<input class="desc" placeholder="O que é (ex.: capacitor, tubulação)" value="' + esc(it.descricao) + '">' +
+        '<small class="itemTipo">' + esc(nomeTipo(it) + (unidade ? ' · ' + unidade : '')) + '</small>' +
         '<div class="sugestoes hide"></div>' +
       '</div>' +
-      '<input class="num" inputmode="decimal" placeholder="0,00" value="' + esc(numeroTexto(it.valor)) + '">' +
+      '<input class="qtd" inputmode="decimal" placeholder="1" value="' + esc(numeroTexto(it.quantidade || it.qtd || 1)) + '" aria-label="Quantidade">' +
+      '<input class="num" inputmode="decimal" placeholder="0,00" value="' + esc(numeroTexto(it.valor)) + '" aria-label="Valor unitário">' +
       '<button type="button" class="itemX" title="Tirar este item" aria-label="Tirar este item">' + Icone.svg('fechar') + '</button>' +
     '</div>';
   }
@@ -341,6 +438,7 @@ const Quadro = (() => {
         FORMAS.map(f => '<option value="' + esc(f) + '">' + esc(f) + '</option>').join('') +
       '</select>' +
       '<button type="button" class="bt sec2" id="sRecibo">' + Icone.svg('recibo') + ' Recibo</button>' +
+      '<button type="button" class="bt sec2" id="sZap">' + Icone.svg('whatsapp') + ' Mandar no WhatsApp</button>' +
       '<button type="button" class="bt sec2" id="sFechar">Fechar</button>';
   }
 
@@ -353,7 +451,7 @@ const Quadro = (() => {
     const msgEl = j.el.querySelector('#sMsg');
 
     function total() {
-      totalEl.textContent = 'Total: ' + App.dinheiro(itensDoModal(j).reduce((t, i) => t + i.valor, 0));
+      totalEl.textContent = 'Total: ' + App.dinheiro(valorItens(itensDoModal(j)));
     }
     function pintaItens() {
       const lista = s.itens || [];
@@ -389,6 +487,11 @@ const Quadro = (() => {
         const linha = sug.closest('.itemOrc');
         linha.querySelector('.desc').value = sug.dataset.nome;
         linha.querySelector('.num').value = String(Number(sug.dataset.valor) || 0).replace('.', ',');
+        linha.dataset.tipo = sug.dataset.tipo === 'material' ? 'material' : 'servico';
+        linha.dataset.unidade = sug.dataset.unidade || '';
+        const etiqueta = linha.querySelector('.itemTipo');
+        if (etiqueta) etiqueta.textContent = nomeTipo({ tipo: linha.dataset.tipo }) +
+          (linha.dataset.unidade && linha.dataset.unidade !== 'un' ? ' · ' + linha.dataset.unidade : '');
         const box = linha.querySelector('.sugestoes');
         if (box) { box.innerHTML = ''; box.classList.add('hide'); }
         total();
@@ -403,7 +506,7 @@ const Quadro = (() => {
 
     j.el.querySelector('#sAdd').addEventListener('click', () => {
       if (!itensEl.querySelector('.itemOrc')) itensEl.innerHTML = '';
-      itensEl.insertAdjacentHTML('beforeend', linhaItem({ descricao: '', valor: 0 }));
+      itensEl.insertAdjacentHTML('beforeend', linhaItem({ descricao: '', valor: 0, quantidade: 1 }));
       total();
     });
 
@@ -465,6 +568,29 @@ const Quadro = (() => {
     j.el.querySelector('#sRelatorio').addEventListener('click', () => documento('relatorio'));
     j.el.querySelector('#sOrcamento').addEventListener('click', () => documento('orcamento'));
     j.el.querySelector('#sRecibo').addEventListener('click', () => documento('recibo'));
+
+    // WhatsApp para o cliente (orçamento, agendamento, relatório ou recibo), no modelo da Thais.
+    j.el.querySelector('#sZap').addEventListener('click', () => comBotoes(async () => {
+      let emp = null;
+      try { emp = await Pix.empresa(); } catch (e) { emp = null; }
+      const dias = emp && Number(emp.validade_orcamento) > 0 ? Number(emp.validade_orcamento) : 7;
+      const base = new Date(String(s.criado_em || '').slice(0, 10) + 'T12:00:00');
+      if (!isNaN(base)) base.setDate(base.getDate() + dias);
+      const tec = tecnicoDe(j.el.querySelector('#sTec').value);
+      Mensagens.janela({
+        cliente: clienteDe(s.cliente_id) || {},
+        empresa: emp,
+        tipo: s.etapa === 'agendado' ? 'agendamento' : s.etapa === 'concluido' ? 'relatorio' : 'orcamento',
+        servico: {
+          descricao: j.el.querySelector('#sDesc').value.trim(),
+          data: j.el.querySelector('#sData').value || '',
+          valor: valorItens(itensDoModal(j)),
+          validade: isNaN(base) ? '' : base.toISOString().slice(0, 10),
+          tecnico: tec ? tec.nome : '',
+          forma: j.el.querySelector('#sForma').value
+        }
+      });
+    }));
 
     // "Recebi": o serviço concluído vira Pago e a entrada é criada no Financeiro.
     // A função do banco não deixa duplicar se o mesmo serviço for marcado duas vezes.
@@ -550,8 +676,12 @@ const Quadro = (() => {
     id: 'quadro',
     titulo: 'Quadro',
     pode: u => u.papel === 'escritorio',
-    abrir: abrir
+    abrir: abrir,
+    fechar: () => { desligarAtualizacao(); elAtual = null; }
   });
 
-  return { quadros: () => dados };   // usado só para depuração no console
+  return {
+    quadros: () => dados,          // usado só para depuração no console
+    recarregarPrecos: recarregarPrecos
+  };
 })();

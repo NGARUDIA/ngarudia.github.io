@@ -1,18 +1,29 @@
 /* =====================================================================================
-   docs.js — o RELATÓRIO da visita, o ORÇAMENTO e o RECIBO em HTML (tarefa 08).
-   O ajudante não gera mais PDF: a tela monta uma folha A4 e abre a impressão do navegador
-   ("Salvar como PDF" no celular e no computador). O visual segue o sistema antigo:
-   logo e dados da empresa no topo, marca d'água clara e a data de emissão no rodapé.
+   docs.js — o RELATÓRIO da visita, o ORÇAMENTO e o RECIBO em HTML (tarefas 08 e 14).
+   O ajudante não gera PDF: a tela monta uma folha A4 e abre a impressão do navegador
+   ("Salvar como PDF" no celular e no computador). O visual segue o sistema antigo
+   (gas/Documentos.gs e gas/Pmoc.gs): logo e dados da empresa no topo de cada folha,
+   marca d'água clara, uma folha por aparelho no relatório e o rodapé no fim.
 
    Tudo vem do banco pelo BD:
-     • documento_dados(serviço) → serviço, cliente, técnico, aparelhos com o checklist,
-       fotos/assinatura que o ajudante guardou em documentos (10-documentos.sql);
-     • empresa() → nome, CNPJ, telefone, endereço, Instagram, PIX, validade e condições.
+     • documento_dados(serviço) → serviço, cliente, técnico, aparelhos com o checklist
+       (agora com a periodicidade de cada item) e fotos/assinatura em documentos;
+     • empresa() → nome, CNPJ, telefone, endereço, Instagram, PIX, cidade, responsável
+       técnico, validade do orçamento e condições.
    Quem pode ver o quê é o banco que decide: aqui não há regra de permissão.
    ===================================================================================== */
 const Docs = (() => {
   const esc = App.esc;
   let empresaCache = null;   // a empresa muda pouco: uma leitura por sessão basta
+
+  // A mesma ordem do PMOC antigo: mensal, bimestral, trimestral, semestral e anual.
+  const ORDEM_PER = ['Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'];
+  const PER_PLURAL = {
+    'Mensal': 'mensais', 'Bimestral': 'bimestrais', 'Trimestral': 'trimestrais',
+    'Semestral': 'semestrais', 'Anual': 'anuais'
+  };
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+    'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
   // ---------- dados da empresa ----------
   async function empresa() {
@@ -20,9 +31,9 @@ const Docs = (() => {
     try {
       empresaCache = (await BD.empresa()) || { nome: 'NG Ar Condicionado' };
     } catch (e) {
-      // O cabeçalho precisa de colunas novas (Instagram, validade e condições). Sem elas o
-      // documento sairia sem os dados da NG, então avisamos o que conferir em vez de esconder.
-      throw new Error('Não deu para ler os dados da empresa. Confira se o sql/10-documentos.sql e o sql/14-financeiro.sql já rodaram no Supabase. (' +
+      // O cabeçalho precisa de colunas novas (cidade, responsável técnico e condições).
+      // Sem elas o documento sairia sem os dados da NG, então avisamos o que conferir.
+      throw new Error('Não deu para ler os dados da empresa. Confira se o sql/10-documentos.sql, o sql/14-financeiro.sql, o sql/15-ajustes.sql e o sql/16-pmoc.sql já rodaram no Supabase. (' +
         (e.message || e) + ')');
     }
     return empresaCache;
@@ -51,13 +62,22 @@ const Docs = (() => {
       d.getFullYear() + ' às ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
 
-  // "Sr./Sra." quando o cadastro tiver o gênero. A tabela clientes do NG ainda não guarda esse
-  // dado, então o documento sai no neutro ("Prezado(a)") — que é o certo para não errar.
-  function tratamento(c) {
-    const g = App.normaliza((c && (c.genero || c.tratamento)) || '');
-    if (/feminino|sra|senhora/.test(g)) return { pre: 'Sra. ', prezado: 'Prezada', de: 'da' };
-    if (/masculino|senhor|^sr$/.test(g)) return { pre: 'Sr. ', prezado: 'Prezado', de: 'do' };
-    return { pre: '', prezado: 'Prezado(a)', de: 'de' };
+  // "7 de dezembro de 2026" (o recibo antigo escrevia a data por extenso).
+  function dataExtenso(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+    if (!m) return '';
+    return Number(m[3]) + ' de ' + MESES[Number(m[2]) - 1] + ' de ' + m[1];
+  }
+
+  // "Sr./Sra." conforme o cadastro do cliente (gênero e pessoa física/jurídica). Sem o dado, ou
+  // para empresa, sai no neutro ("Prezado(a)"). A regra fica em js/mensagens.js, igual à do WhatsApp.
+  function tratamento(c) { return Mensagens.tratamento(c); }
+
+  // A quem o documento se dirige: pessoa = "Sr. Aldo Silva"; empresa = o contato no local (se houver),
+  // senão o nome da empresa.
+  function quemRecebe(c, t) {
+    if (Mensagens.ehEmpresa(c) && String(c.contato_local || '').trim()) return String(c.contato_local).trim();
+    return t.pre + ((c && c.nome) || 'cliente');
   }
 
   // O ajudante guarda o link de "abrir no Drive" (open?id=… ou /file/d/…/view). Para a foto
@@ -109,44 +129,64 @@ const Docs = (() => {
       'html,body{background:#fff !important;color:#111;margin:0;padding:0}' +
       'body{font-family:Arial,Helvetica,sans-serif;font-size:10.5pt;line-height:1.35;' +
         '-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-      '.folha{position:relative;z-index:1;max-width:186mm;margin:0 auto;padding:6mm 4mm 12mm}' +
+      // 186 mm é a largura útil de uma A4 com margem de 12 mm de cada lado.
+      '.folha{position:relative;z-index:1;max-width:186mm;margin:0 auto;padding:0 0 8mm}' +
+      '.quebra{page-break-before:always;break-before:page}' +
       // Marca d'água: fixed repete em todas as folhas impressas no Chrome; opacidade bem baixa.
-      '.marca{position:fixed;z-index:0;top:20%;left:50%;transform:translateX(-50%);width:75%;opacity:.055;pointer-events:none}' +
-      '.marca svg{width:100%;height:auto;display:block}' +
+      // Igual ao antigo: arcos grandes com NG AR dentro, cortados pela borda da folha.
+      '.marca{position:fixed;z-index:0;left:0;right:0;top:0;bottom:0;overflow:hidden;opacity:.08;pointer-events:none}' +
+      '.marca svg{position:absolute;left:-12%;top:8%;width:124%;height:auto;display:block}' +
       '.topo{display:flex;gap:12px;align-items:center;border-bottom:3px solid #0aa6cd;padding-bottom:8px;margin-bottom:12px}' +
-      '.topo .logo{flex:none}.topo .logo svg{width:112px;height:auto;display:block}' +
+      // O logo da empresa: arcos com NG AR e "Condicionado" ao lado (mesmo desenho do sistema).
+      '.topo .logo{flex:none;display:inline-flex;align-items:center;gap:8px}.topo .logo svg{width:70px;height:auto;display:block;overflow:visible}' +
+      '.topo .logo .wind{stroke:#fff;fill:none}' +
+      '.topo .logo .word{font:italic 700 23px/1 Arial,Helvetica,sans-serif;letter-spacing:-.04em;white-space:nowrap}' +
+      '.topo .logo .word .ar{color:#0aa6cd}' +
       '.topo .logo img{width:112px;height:auto;display:block}' +
       '.emp{font-size:8.6pt;color:#5f717a;line-height:1.35}' +
       '.emp b{display:block;font-size:11pt;color:#2f4656}' +
       'h1{font-size:16pt;color:#2f4656;margin:12px 0 2px}' +
       'h2{font-size:12pt;color:#2f4656;margin:16px 0 6px}' +
+      'h3{font-size:10.5pt;color:#2f4656;margin:12px 0 4px}' +
       '.sub{color:#5f717a;font-size:9.5pt;margin-bottom:12px}' +
-      'table{border-collapse:collapse;width:100%;margin-bottom:10px}' +
-      'td,th{padding:5px 6px;border-bottom:1px solid #d9e3e7;vertical-align:top;text-align:left}' +
+      'table{border-collapse:collapse;width:100%;margin-bottom:10px;table-layout:auto}' +
+      'td,th{padding:5px 6px;border-bottom:1px solid #d9e3e7;vertical-align:top;text-align:left;overflow-wrap:anywhere}' +
       'tr{page-break-inside:avoid}' +
       'th{color:#2f4656;font-size:9.5pt;border-bottom:2px solid #0aa6cd}' +
-      'td.r{color:#5f717a;width:33mm}' +
+      'td.r,th.r{color:#5f717a;width:38mm;font-weight:normal}' +
       'td.n,th.n{text-align:right;white-space:nowrap}' +
       'th.c,td.c{text-align:center}' +
+      '.cinza td{color:#8a9aa1}' +
       '.desc{white-space:pre-wrap;border-left:3px solid #0aa6cd;padding:2px 0 2px 10px;margin:8px 0}' +
       '.aviso{border:2px solid #d85a30;color:#993c1d;padding:8px 12px;border-radius:6px;font-weight:bold;margin:10px 0}' +
       '.total{font-size:14pt;font-weight:bold;color:#2f4656;text-align:right;margin:6px 0}' +
       '.chk-grupo td{background:#eef3f5;color:#2f4656;font-weight:bold;font-size:9pt;padding:3px 6px}' +
       '.chk .ok{color:#0f6e56;font-weight:bold}.chk .nok{color:#a32d2d;font-weight:bold}.chk .na{color:#6b7c84}' +
+      '.t8{font-size:8.6pt}.t8 td,.t8 th{padding:3px 5px}' +
+      // Calendário de 12 meses do PMOC (cabe em retrato: 12 colunas de 8,5 mm).
+      '.cal{table-layout:fixed}' +
+      '.cal .m{text-align:center;width:8.5mm;padding:3px 0;font-size:7pt;white-space:nowrap}' +
+      '.cal .c{text-align:center;width:10mm}' +
+      '.cal .gper td{background:#eef6f8;color:#2f4656;font-weight:bold;font-size:8.6pt;padding:3px 6px}' +
       '.fotos{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}' +
       '.fotos figure{margin:0;page-break-inside:avoid}' +
-      '.fotos img{width:100%;height:auto;border-radius:4px;border:1px solid #e2e8eb}' +
+      '.fotos img{width:100%;height:auto;max-height:66mm;object-fit:cover;border-radius:4px;border:1px solid #e2e8eb}' +
       '.fotos figcaption{font-size:8.5pt;color:#5f717a;margin-top:2px}' +
+      // Assinaturas: 3 colunas (contratante, técnico e responsável técnico), como no PMOC antigo.
+      '.vistos{width:100%;border:0;margin-top:22px}' +
+      '.vistos td{border:0;text-align:center;padding:36px 5px 0;vertical-align:bottom;width:33%}' +
+      '.vistos .l{border-top:1px solid #22343c;padding-top:4px;font-size:9pt;line-height:1.25}' +
+      '.vistos small{color:#5f717a;display:block;font-size:7.5pt;margin-top:1px}' +
+      '.vistos img{max-height:64px;max-width:90%;display:block;margin:0 auto 2px}' +
       '.ass{margin-top:26px;text-align:center;page-break-inside:avoid}' +
       '.ass img{max-height:110px;max-width:75%;display:block;margin:0 auto}' +
       '.ass .linha{border-top:1px solid #22343c;width:90mm;margin:4px auto 0;padding-top:4px;font-size:9.5pt}' +
-      '.rod{margin-top:22px;padding-top:6px;border-top:1px solid #e2e8eb;font-size:8pt;color:#8a9aa1;text-align:center}' +
-      '.pix{margin-top:12px;border-top:1px dashed #9fb5bd;padding-top:8px;font-size:9.5pt}' +
-      '.pix b{color:#2f4656}' +
+      '.rod{margin:14px auto 0;padding-top:6px;border-top:1px solid #e2e8eb;font-size:8pt;color:#8a9aa1;text-align:center;max-width:186mm}' +
       '.pixBloco{margin-top:14px;border-top:1px dashed #9fb5bd;padding-top:8px;text-align:center;font-size:9pt;color:#2f4656}' +
       '.pixBloco img{width:34mm;height:34mm;display:block;margin:0 auto 4px}' +
       '.pixCopiaTxt{font-size:7pt;color:#5f717a;word-break:break-all;margin-top:4px;text-align:left}' +
       '.duas{display:grid;grid-template-columns:1fr 1fr;gap:14px}' +
+      '.recValor{font-size:20pt;font-weight:bold;color:#2f4656;margin:8px 0 14px}' +
       '@page{size:A4;margin:12mm}' +
       '@media print{html,body{background:#fff !important;color:#111 !important}' +
         '.folha{max-width:none;margin:0;padding:0}}';
@@ -159,7 +199,7 @@ const Docs = (() => {
     if (e.instagram) det.push(String(e.instagram));
     return '<div class="topo">' +
       '<span class="logo">' +
-        (e.logo_url ? '<img src="' + esc(e.logo_url) + '" alt="Logo da empresa">' : Marca.html(false)) +
+        (e.logo_url ? '<img src="' + esc(e.logo_url) + '" alt="Logo da empresa">' : Marca.html(true)) +
       '</span>' +
       '<div class="emp"><b>' + esc(e.nome || 'NG Ar Condicionado') + '</b>' +
         (det.length ? '<div>' + esc(det.join(' · ')) + '</div>' : '') +
@@ -169,19 +209,26 @@ const Docs = (() => {
   }
 
   function rodape(e) {
-    return '<div class="rod">Documento gerado em ' + esc(agora()) +
-      (e.rodape ? ' · ' + esc(e.rodape) : '') + '</div>';
+    return '<div class="rod">' + esc(e.nome || 'NG Ar Condicionado') +
+      (e.instagram ? ' · ' + esc(e.instagram) : '') +
+      '<br>Documento gerado em ' + esc(agora()) + (e.rodape ? ' · ' + esc(e.rodape) : '') + '</div>';
   }
 
-  function documento(titulo, subtitulo, corpo, e) {
+  // Uma ou várias folhas. Cada folha começa nova (page-break) e repete o topo da empresa.
+  function documento(paginas, e) {
+    const lista = Array.isArray(paginas) ? paginas : [paginas];
     return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">' +
-      '<title>' + esc(titulo) + '</title><style>' + css() + '</style></head><body>' +
-      '<div class="marca">' + Marca.html(false) + '</div>' +
-      '<div class="folha">' + topo(e) +
-        '<h1>' + esc(titulo) + '</h1>' +
-        '<div class="sub">' + esc(subtitulo) + '</div>' +
-        corpo + rodape(e) +
-      '</div></body></html>';
+      '<title>' + esc(lista[0] && lista[0].titulo || 'Documento') + '</title>' +
+      '<style>' + css() + '</style></head><body>' +
+      '<div class="marca">' + Marca.html(false, true) + '</div>' +
+      lista.map((p, i) =>
+        '<div class="folha' + (p.classe ? ' ' + p.classe : '') + (i ? ' quebra' : '') + '">' +
+          topo(e) +
+          '<h1>' + esc(p.titulo) + '</h1>' +
+          (p.subtitulo ? '<div class="sub">' + esc(p.subtitulo) + '</div>' : '') +
+          p.corpo +
+        '</div>').join('') +
+      rodape(e) + '</body></html>';
   }
 
   // ---------- impressão ----------
@@ -238,6 +285,36 @@ const Docs = (() => {
     });
   }
 
+  // ---------- peças comuns dos documentos ----------
+  function linha(rotulo, valor) {
+    return '<tr><td class="r">' + esc(rotulo) + '</td><td>' + (valor ? esc(valor) : '—') + '</td></tr>';
+  }
+
+  function tabelaCliente(c, s, dataTxt, tecnico) {
+    return '<h2>Cliente</h2><table>' +
+      linha('Cliente', c.nome || 'Cliente') +
+      linha('Endereço', c.endereco) +
+      linha('Telefone', c.telefone) +
+      linha('Data', dataTxt) +
+      linha('Técnico', tecnico) +
+      linha('Serviço', s.descricao) +
+    '</table>';
+  }
+
+  // Assinaturas do relatório: contratante, técnico e responsável técnico (as três do PMOC).
+  function vistosHTML(c, tecnico, e, assinatura) {
+    const rt = e.responsavel_tecnico || '';
+    const reg = e.registro_rt ? ' · ' + e.registro_rt : '';
+    const col = (nome, papel, img) =>
+      '<td>' + (img ? '<img src="' + esc(urlImagem(img)) + '" alt="Assinatura do contratante">' : '') +
+        '<div class="l">' + esc(nome || ' ') + '<small>' + esc(papel) + '</small></div></td>';
+    return '<table class="vistos"><tr>' +
+      col(c.nome, 'CONTRATANTE / RESPONSÁVEL NO LOCAL', assinatura) +
+      col(tecnico, 'TÉCNICO · NG AR CONDICIONADO') +
+      col(rt, 'RESPONSÁVEL TÉCNICO' + reg) +
+    '</tr></table>';
+  }
+
   // ---------- relatório da visita ----------
   function resultadoHTML(it) {
     const r = String(it.resposta || '');
@@ -260,173 +337,273 @@ const Docs = (() => {
     return esc(it.texto || '');
   }
 
-  function aparelhoHTML(a) {
-    const itens = a.itens || [];
-    const titulo = [a.codigo, a.tipo, a.local].filter(Boolean).join(' · ');
-    const detalhe = [a.marca, a.modelo, a.btus ? a.btus + ' BTUs' : ''].filter(Boolean).join(' · ');
-    if (!itens.length) {
-      return '<h2>' + esc(titulo) + '</h2>' + (detalhe ? '<p class="sub">' + esc(detalhe) + '</p>' : '') +
-        '<p class="sub">Checklist não encontrado para este tipo de aparelho.</p>';
-    }
-    let grupo = null;
-    const linhas = [];
-    itens.forEach(it => {
-      if (it.grupo !== grupo) {
-        grupo = it.grupo;
-        linhas.push('<tr class="chk-grupo"><td colspan="3">' + esc(grupo) + '</td></tr>');
-      }
-      linhas.push('<tr><td>' + esc(it.item) + '</td>' +
-        '<td class="c">' + resultadoHTML(it) + '</td>' +
-        '<td>' + observacaoHTML(it) + '</td></tr>');
+  // Agrupa os itens pela periodicidade, na mesma ordem do PMOC antigo.
+  function gruposPorPeriodicidade(itens) {
+    const mapa = {};
+    (itens || []).forEach(it => {
+      const p = String(it.periodicidade || '').trim() || 'Serviços realizados';
+      (mapa[p] = mapa[p] || []).push(it);
     });
-    return '<h2>' + esc(titulo) + '</h2>' +
-      (detalhe ? '<p class="sub" style="margin:0 0 4px">' + esc(detalhe) + '</p>' : '') +
-      '<table class="chk"><tr><th>Atividade</th><th class="c" style="width:28mm">Resultado</th>' +
-        '<th style="width:38%">Observação</th></tr>' + linhas.join('') + '</table>';
+    return Object.keys(mapa)
+      .sort((a, b) => {
+        const ia = ORDEM_PER.indexOf(a), ib = ORDEM_PER.indexOf(b);
+        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+      })
+      .map(p => ({ periodo: p, itens: mapa[p] }));
+  }
+
+  function tabelaItens(itens) {
+    return '<table class="chk t8"><tr><th>Atividade</th><th class="c" style="width:24mm">Resultado</th>' +
+        '<th style="width:32%">Observação</th></tr>' +
+      itens.map(it => '<tr><td>' + esc(it.item) + '</td>' +
+        '<td class="c">' + resultadoHTML(it) + '</td>' +
+        '<td>' + observacaoHTML(it) + '</td></tr>').join('') +
+    '</table>';
+  }
+
+  function tituloPeriodo(p) {
+    if (p === 'Serviços realizados') return p;
+    return 'Execução dos serviços ' + (PER_PLURAL[p] || p.toLowerCase());
+  }
+
+  function aparelhoTabela(a) {
+    const cap = [a.btus ? a.btus + ' BTUs' : '', a.modelo || ''].filter(Boolean).join(' · ');
+    return '<h2>Equipamento</h2><table><tr>' +
+      '<th>Equipamento</th><th>Marca</th><th>Capacidade / modelo</th><th>Localização</th></tr><tr>' +
+      '<td>' + esc(a.tipo || '') + '<br><small style="color:#5f717a">' + esc(a.codigo || '') + '</small></td>' +
+      '<td>' + esc(a.marca || '') + '</td>' +
+      '<td>' + esc(cap || '') + '</td>' +
+      '<td>' + esc(a.local || '') + '</td>' +
+    '</tr></table>';
+  }
+
+  function folhaAparelho(a, n, total, c, s, d, e, assinatura, tituloRel) {
+    const itens = a.itens || [];
+    const nok = itens.filter(it => it.resposta === 'nok');
+    const grupos = gruposPorPeriodicidade(itens);
+    const obs = itens.filter(it => String(it.texto || '').trim())
+      .map(it => it.item + ': ' + String(it.texto).trim());
+    const dataTxt = dataBR(s.data) || dataBR(s.criado_em);
+    const titulo = [a.tipo || 'Equipamento', a.local].filter(Boolean).join(' · ');
+    const corpo =
+      tabelaCliente(c, s, dataTxt, d.tecnico) +
+      aparelhoTabela(a) +
+      (itens.length
+        ? '<table><tr><td class="r">Execução</td><td>' + esc(dataTxt) + ' · técnico ' + esc(d.tecnico || '—') +
+            ' · ' + itens.length + ' itens verificados · ' +
+            (nok.length
+              ? '<b style="color:#c0392b">' + nok.length + ' item(ns) com problema</b>'
+              : '<b style="color:#1d7a4b">tudo em ordem</b>') + '</td></tr></table>' +
+          grupos.map(g => '<h3>' + esc(tituloPeriodo(g.periodo)) + '</h3>' + tabelaItens(g.itens)).join('') +
+          '<p class="sub" style="margin:2px 0">OK = em ordem · Não OK = com problema · N.A. = não se aplica · números = medição.</p>'
+        : '<p class="sub">Checklist não encontrado para este tipo de aparelho.</p>') +
+      '<p style="margin:8px 0 2px"><b>Gera orçamento?</b> &nbsp; (' + (nok.length ? 'X' : '&nbsp;&nbsp;') +
+        ') Sim &nbsp; ( &nbsp; ) Não</p>' +
+      '<p style="margin:4px 0"><b>Obs.:</b> ' + (obs.length ? esc(obs.join('; '))
+        : '<span style="color:#9fb5bd">______________________________________________________________________</span>') + '</p>' +
+      vistosHTML(c, d.tecnico, e, assinatura);
+    return {
+      classe: 'aparelho' + (itens.length > 20 ? ' denso' : ''),
+      titulo: tituloRel || 'Relatório de manutenção',
+      subtitulo: titulo + ' · equipamento ' + n + ' de ' + total,
+      corpo: corpo
+    };
+  }
+
+  function htmlRelatorio(d, e) {
+    const s = d.servico || {};
+    const c = d.cliente || {};
+    const aps = d.aparelhos || [];
+    const docs = d.documentos || [];
+    // Plano PMOC: o título sai como no relatório antigo ("Relatório de manutenção PMOC").
+    const ehPmoc = String(c.plano || '').toUpperCase().indexOf('PMOC') >= 0;
+    const tituloRel = ehPmoc ? 'Relatório de manutenção PMOC' : 'Relatório de manutenção';
+    // A foto de início ("Antes do serviço") aparece primeiro, como o Irving pediu.
+    const fotos = docs.filter(x => x.tipo === 'foto' && x.url)
+      .sort((a, b) => (ehAntes(b) ? 1 : 0) - (ehAntes(a) ? 1 : 0));
+    const assinatura = s.assinatura_url || ((docs.find(x => x.tipo === 'assinatura') || {}).url || '');
+    const dataTxt = dataBR(s.data) || dataBR(s.criado_em);
+
+    const resumo = aps.length
+      ? '<h2>Equipamentos desta visita</h2><table><tr><th>Equipamento</th><th>Localização</th>' +
+          '<th class="c">Itens</th><th>Situação</th></tr>' +
+        aps.map(a => {
+          const itens = a.itens || [];
+          const n = itens.filter(it => it.resposta === 'nok').length;
+          return '<tr><td>' + esc((a.tipo || '') + ' · ' + (a.codigo || '')) + '</td>' +
+            '<td>' + esc(a.local || '') + '</td><td class="c">' + itens.length + '</td>' +
+            '<td style="color:' + (n ? '#c0392b' : '#1d7a4b') + ';font-weight:bold">' +
+              (n ? n + ' com problema' : (itens.length ? 'Em ordem' : 'Sem checklist')) + '</td></tr>';
+        }).join('') +
+      '</table>'
+      : '<p class="sub">Serviço sem aparelho cadastrado.</p>';
+
+    const capa = {
+      titulo: tituloRel,
+      subtitulo: (c.nome || 'Cliente') + ' · ' + agora(),
+      corpo:
+        tabelaCliente(c, s, dataTxt, d.tecnico) +
+        resumo +
+        (fotos.length
+          ? '<h2>Fotos</h2><div class="fotos">' + fotos.map((f, i) =>
+              '<figure><img src="' + esc(urlImagem(f.url)) + '" alt="Foto ' + (i + 1) + '">' +
+              '<figcaption>' + esc(ehAntes(f) ? 'Antes do serviço' : (f.nome || ('Foto ' + (i + 1)))) +
+              '</figcaption></figure>').join('') + '</div>'
+          : '') +
+        '<div class="desc">O laudo de cada equipamento, com os serviços feitos por periodicidade, ' +
+          'as observações e as assinaturas, está nas folhas a seguir.</div>' +
+        vistosHTML(c, d.tecnico, e, assinatura)
+    };
+
+    const folhas = aps.map((a, i) => folhaAparelho(a, i + 1, aps.length, c, s, d, e, '', tituloRel));
+    return documento([capa].concat(folhas), e);
   }
 
   // A foto de início é guardada com o nome "antes.jpg" (campo que documentos já tem).
   function ehAntes(d) { return /^antes\b/i.test(String((d && d.nome) || '')); }
 
-  function htmlRelatorio(d, e) {
-    const s = d.servico || {};
-    const c = d.cliente || {};
-    const t = tratamento(c);
-    const aps = d.aparelhos || [];
-    const docs = d.documentos || [];
-    // A foto de início ("Antes do serviço") aparece primeiro, como o Irving pediu.
-    const fotos = docs.filter(x => x.tipo === 'foto' && x.url)
-      .sort((a, b) => (ehAntes(b) ? 1 : 0) - (ehAntes(a) ? 1 : 0));
-    const assinatura = s.assinatura_url || ((docs.find(x => x.tipo === 'assinatura') || {}).url || '');
-
-    const info = [
-      ['Cliente', t.pre + (c.nome || 'Cliente')],
-      ['Endereço', c.endereco],
-      ['Telefone', c.telefone],
-      ['Data', dataBR(s.data) || dataBR(s.criado_em)],
-      ['Técnico', d.tecnico],
-      ['Aparelho(s)', aps.map(a => [a.codigo, a.tipo, a.local].filter(Boolean).join(' · ')).join('; ')]
-    ].filter(x => x[1]);
-
-    const corpo =
-      '<table>' + info.map(x => '<tr><td class="r">' + esc(x[0]) + '</td><td>' + esc(x[1]) + '</td></tr>').join('') + '</table>' +
-      (s.descricao ? '<h2>Serviço</h2><div class="desc">' + esc(s.descricao) + '</div>' : '') +
-      (aps.length ? aps.map(aparelhoHTML).join('') : '<p class="sub">Serviço sem aparelho cadastrado.</p>') +
-      (fotos.length
-        ? '<h2>Fotos</h2><div class="fotos">' + fotos.map((f, i) =>
-            '<figure><img src="' + esc(urlImagem(f.url)) + '" alt="Foto ' + (i + 1) + '">' +
-            '<figcaption>' + esc(ehAntes(f) ? 'Antes do serviço' : (f.nome || ('Foto ' + (i + 1)))) +
-            '</figcaption></figure>').join('') + '</div>'
-        : '') +
-      '<div class="ass">' +
-        (assinatura
-          ? '<img src="' + esc(urlImagem(assinatura)) + '" alt="Assinatura do cliente">'
-          : '<div style="height:80px"></div>') +
-        '<div class="linha">' + esc(c.nome || 'Assinatura do cliente') + '<br>Assinatura do cliente</div>' +
-      '</div>';
-
-    return documento('Relatório da visita', 'Emitido em ' + agora(), corpo, e);
+  // ---------- orçamento ----------
+  function itensComQuantidade(lista) {
+    return (lista || []).map(i => {
+      const qtd = Number(i.quantidade || i.qtd || 1) || 1;
+      const valor = Number(i.valor || 0) || 0;
+      return {
+        desc: String(i.descricao || 'Item'),
+        qtd: qtd,
+        unidade: String(i.unidade || '').trim(),
+        tipo: i.tipo === 'material' ? 'Material' : 'Serviço',
+        valor: valor,
+        total: qtd * valor
+      };
+    });
   }
 
-  // ---------- orçamento ----------
   function htmlOrcamento(d, e) {
     const s = d.servico || {};
     const c = d.cliente || {};
     const t = tratamento(c);
-    const itens = (s.itens || []).map(i => {
-      const qtd = Number(i.quantidade || i.qtd || 1) || 1;
-      const valor = Number(i.valor || 0) || 0;
-      return { desc: String(i.descricao || 'Item'), qtd: qtd, valor: valor, total: qtd * valor };
-    });
+    const itens = itensComQuantidade(s.itens);
     const total = itens.reduce((soma, i) => soma + i.total, 0);
     const dias = Number(e.validade_orcamento) > 0 ? Number(e.validade_orcamento) : 7;
     const base = s.data || String(s.criado_em || '').slice(0, 10) || hojeISO();
     const ate = somarDias(base, dias);
+    const responsavel = e.responsavel_tecnico || e.nome || 'NG Ar Condicionado';
 
     const corpo =
-      '<p>' + esc(t.prezado) + ' ' + esc(t.pre + (c.nome || 'cliente')) + ',<br>segue o orçamento solicitado.</p>' +
+      '<p>' + esc(t.prezado) + ' ' + esc(quemRecebe(c, t)) + ',<br>segue o orçamento solicitado.</p>' +
       '<div class="aviso">Este orçamento é válido até ' + esc(dataBR(ate)) + ' (' + dias + ' dias). ' +
         'Depois dessa data, os valores e a disponibilidade de agenda podem mudar.</div>' +
       '<table><tr><th>Serviço</th><th class="n">Qtd.</th><th class="n">Valor unit.</th><th class="n">Total</th></tr>' +
         (itens.length
-          ? itens.map(i => '<tr><td>' + esc(i.desc) + '</td><td class="n">' + esc(String(i.qtd).replace('.', ',')) +
-              '</td><td class="n">' + esc(App.dinheiro(i.valor)) + '</td><td class="n">' +
-              esc(App.dinheiro(i.total)) + '</td></tr>').join('')
+          ? itens.map(i => '<tr><td><b>' + esc(i.desc) + '</b>' +
+              '<br><span style="color:#5f717a;font-size:9pt">' + esc(i.tipo + (i.unidade ? ' · ' + i.unidade : '')) + '</span></td>' +
+              '<td class="n">' + esc(String(i.qtd).replace('.', ',')) + (i.unidade ? ' ' + esc(i.unidade) : '') + '</td>' +
+              '<td class="n">' + esc(App.dinheiro(i.valor)) + '</td>' +
+              '<td class="n">' + esc(App.dinheiro(i.total)) + '</td></tr>').join('')
           : '<tr><td colspan="4">Nenhum item no orçamento.</td></tr>') +
       '</table>' +
       '<div class="total">Total: ' + esc(App.dinheiro(total)) + '</div>' +
       (s.descricao ? '<div class="desc">' + esc(s.descricao) + '</div>' : '') +
       (e.condicoes ? '<h2>Condições</h2><div class="desc">' + esc(e.condicoes) + '</div>' : '') +
-      Pix.blocoHTML(total, e) +
-      ((e.telefone || e.email)
-        ? '<p class="sub" style="margin-top:14px">Fale com a NG: ' +
-          esc([e.telefone, e.email].filter(Boolean).join(' · ')) + '</p>'
-        : '');
+      '<p class="sub" style="margin-top:14px">Responsável: ' + esc(responsavel) +
+        (e.telefone ? ' · ' + esc(e.telefone) : '') + '</p>' +
+      Pix.blocoHTML(total, e);
 
-    return documento('Orçamento', 'Emitido em ' + agora(), corpo, e);
+    return documento({
+      titulo: 'Orçamento',
+      subtitulo: (c.nome || 'Cliente') + ' · emitido em ' + agora(),
+      corpo: corpo
+    }, e);
   }
 
   // ---------- recibo ----------
+  // Um corpo só para o recibo do serviço e o do lançamento do Financeiro.
+  function corpoRecibo(o) {
+    const cidade = String(o.cidade || 'Uberlândia').trim();
+    const data = parseData(o.data);
+    const referente = String(o.referente || '').trim().replace(/[.;,]+$/, '');
+    return '<div class="recValor">' + esc(App.dinheiro(o.valor)) + '</div>' +
+      '<p style="font-size:11.5pt;line-height:1.6">' + (o.nome
+        ? 'Recebi de ' + esc(o.tratamento.pre || 'Sr./Sra. ') + esc(o.nome)
+        : 'Recebi') +
+        ' a importância de <b>' + esc(App.dinheiro(o.valor)) + '</b> (' + esc(extenso(o.valor)) + ')' +
+        (referente ? ', referente a ' + esc(referente) : '') + '.</p>' +
+      '<p><b>Forma de pagamento:</b> ' + (o.forma ? esc(o.forma) : '______________________________') + '</p>' +
+      '<p>' + esc(cidade) + ', ' + esc(dataExtenso(data) || dataBR(hojeISO())) + '.</p>' +
+      '<p>Para clareza, firmamos o presente recibo.</p>' +
+      (o.pix ? Pix.blocoHTML(o.valor, o.empresa) : '') +
+      '<div class="ass"><div style="height:34px"></div>' +
+        '<div class="linha">' + esc(o.recebedor) + '<br>Recebido por · ' + esc(o.empresa.nome || 'NG Ar Condicionado') + '</div>' +
+      '</div>';
+  }
+
+  function parseData(v) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ''));
+    return m ? m[1] + '-' + m[2] + '-' + m[3] : hojeISO();
+  }
+
   function htmlRecibo(d, e, o) {
     const s = d.servico || {};
     const c = d.cliente || {};
     const t = tratamento(c);
-    const itens = s.itens || [];
-    const total = itens.reduce((soma, i) =>
-      soma + (Number(i.valor) || 0) * (Number(i.quantidade || i.qtd || 1) || 1), 0);
-    const desc = s.descricao || itens.map(i => i.descricao).filter(Boolean).join('; ') || 'serviço prestado';
+    const itens = itensComQuantidade(s.itens);
+    const total = itens.reduce((soma, i) => soma + i.total, 0);
+    const desc = s.descricao || itens.map(i => i.desc).filter(Boolean).join('; ') || 'serviço prestado';
     const forma = String((o && o.forma) || '').trim();
     const u = App.ctx() && App.ctx().usuario;
     const recebedor = (u && u.nome) || e.nome || 'NG Ar Condicionado';
 
-    const corpo =
-      '<div class="total" style="text-align:left;font-size:20pt;margin:8px 0 14px">' +
-        esc(App.dinheiro(total)) + '</div>' +
-      '<p style="font-size:11.5pt;line-height:1.6">Recebemos ' + esc(t.de) + ' ' +
-        esc(t.pre + (c.nome || 'cliente')) + ' a importância de <b>' + esc(App.dinheiro(total)) +
-        '</b> (' + esc(extenso(total)) + '), referente a ' + esc(desc) + '.</p>' +
-      '<p><b>Forma de pagamento:</b> ' +
-        (forma ? esc(forma) : '______________________________') + '</p>' +
-      '<p>Data do pagamento: ' + esc(dataBR(s.data) || dataBR(hojeISO())) + '</p>' +
-      '<p>Para clareza, firmamos o presente recibo.</p>' +
-      Pix.blocoHTML(total, e) +
-      '<div class="ass"><div style="height:40px"></div><div class="linha">' + esc(recebedor) +
-        '<br>Recebido por · ' + esc(e.nome || 'NG Ar Condicionado') + '</div></div>';
+    const corpo = corpoRecibo({
+      nome: c.nome || '',
+      tratamento: t,
+      valor: total,
+      referente: desc,
+      forma: forma,
+      data: s.data || hojeISO(),
+      cidade: e.cidade,
+      pix: !!(o && o.pix),
+      recebedor: recebedor,
+      empresa: e
+    });
 
-    return documento('Recibo', 'Emitido em ' + agora(), corpo, e);
+    return documento({
+      titulo: 'Recibo',
+      subtitulo: (c.nome || 'Cliente') + ' · emitido em ' + agora(),
+      corpo: corpo
+    }, e);
   }
 
   // ---------- recibo de um lançamento do financeiro ----------
-  // O recibo do serviço usa os dados do serviço (htmlRecibo acima). Quando a entrada foi
-  // lançada direto no Financeiro (sem serviço), este recibo usa a descrição, o valor, a data
-  // e a forma de pagamento do próprio lançamento, no mesmo visual.
-  function htmlReciboLancamento(d, e) {
+  // Quando a entrada foi lançada direto no Financeiro (sem serviço), este recibo usa a
+  // descrição, o valor, a data e a forma de pagamento do próprio lançamento.
+  function htmlReciboLancamento(d, e, o) {
     const valor = Number(d.valor) || 0;
     const desc = String(d.descricao || 'serviço').trim();
     const forma = String(d.forma_pagamento || '').trim();
     const u = App.ctx() && App.ctx().usuario;
     const recebedor = (u && u.nome) || e.nome || 'NG Ar Condicionado';
 
-    const corpo =
-      '<div class="total" style="text-align:left;font-size:20pt;margin:8px 0 14px">' +
-        esc(App.dinheiro(valor)) + '</div>' +
-      '<p style="font-size:11.5pt;line-height:1.6">Recebemos a importância de <b>' +
-        esc(App.dinheiro(valor)) + '</b> (' + esc(extenso(valor)) + '), referente a ' +
-        esc(desc) + '.</p>' +
-      '<p><b>Forma de pagamento:</b> ' + (forma ? esc(forma) : '______________________________') + '</p>' +
-      '<p>Data do pagamento: ' + esc(dataBR(d.dia) || dataBR(hojeISO())) + '</p>' +
-      '<p>Para clareza, firmamos o presente recibo.</p>' +
-      Pix.blocoHTML(valor, e) +
-      '<div class="ass"><div style="height:40px"></div><div class="linha">' + esc(recebedor) +
-        '<br>Recebido por · ' + esc(e.nome || 'NG Ar Condicionado') + '</div></div>';
+    const corpo = corpoRecibo({
+      nome: '',
+      tratamento: tratamento(null),
+      valor: valor,
+      referente: desc,
+      forma: forma,
+      data: d.dia || hojeISO(),
+      cidade: e.cidade,
+      // Recibo de lançamento ainda em aberto: leva o PIX para receber.
+      pix: o && o.pix !== undefined ? !!o.pix : d.pago === false,
+      recebedor: recebedor,
+      empresa: e
+    });
 
-    return documento('Recibo', 'Emitido em ' + agora(), corpo, e);
+    return documento({ titulo: 'Recibo', subtitulo: 'Emitido em ' + agora(), corpo: corpo }, e);
   }
 
   async function reciboLancamento(d) {
     if (!d) throw new Error('Lançamento não informado.');
     const e = await empresa();
-    imprimir(htmlReciboLancamento(d, e));
+    imprimir(htmlReciboLancamento(d, e, { pix: d.pago === false }));
   }
 
   // ---------- relatório do contador ----------
@@ -472,7 +649,7 @@ const Docs = (() => {
 
     const lista = '<h2>Lançamentos</h2>' +
       (linhas.length
-        ? '<table style="font-size:8.5pt"><tr><th>Data</th><th>Descrição</th><th>Categoria</th>' +
+        ? '<table class="t8"><tr><th>Data</th><th>Descrição</th><th>Categoria</th>' +
             '<th>Forma</th><th class="n">Valor</th><th>Situação</th></tr>' +
           linhas.map(l => {
             const ent = l.tipo === 'entrada';
@@ -501,7 +678,11 @@ const Docs = (() => {
       '<p class="sub">Valores em reais. Os totais contam só o que foi recebido ou pago; ' +
         'os lançamentos em aberto aparecem na lista e nos campos "Ainda a receber" e "Ainda a pagar".</p>';
 
-    return documento('Relatório para o contador', (r.titulo || '') + ' · ' + (e.nome || 'NG Ar Condicionado'), corpo, e);
+    return documento({
+      titulo: 'Relatório para o contador',
+      subtitulo: (r.titulo || '') + ' · ' + (e.nome || 'NG Ar Condicionado'),
+      corpo: corpo
+    }, e);
   }
 
   async function relatorioContador(rel) {
@@ -509,15 +690,373 @@ const Docs = (() => {
     imprimir(htmlRelatorioContador(rel, e));
   }
 
+  // ---------- CONTRATO (o plano do cliente) ----------
+  // As cláusulas vêm de Configurações > Textos, filtradas pelo "Vale para" (Todos, Serviço
+  // único, Contínuo, PMOC), como no sistema antigo (gas/Clausulas.gs). Os campos {CLIENTE},
+  // {VALOR}, {INICIO}… são trocados pelos dados do contrato. {SERVICOS} vira a lista dos
+  // aparelhos do plano. É um modelo: peça a um advogado para revisar antes de usar.
+  function mesTexto(ref) {
+    const m = /^(\d{4})-(\d{2})/.exec(String(ref || ''));
+    return m ? MESES[Number(m[2]) - 1] + ' de ' + m[1] : '';
+  }
+
+  function dozeMeses(inicio) {
+    const m = /^(\d{4})-(\d{2})/.exec(String(inicio || ''));
+    const hoje = new Date();
+    const ano = m ? Number(m[1]) : hoje.getFullYear();
+    const mes = m ? Number(m[2]) : hoje.getMonth() + 1;
+    const lista = [];
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(Date.UTC(ano, mes - 1 + i, 1));
+      const a = d.getUTCFullYear(), mm = d.getUTCMonth() + 1;
+      lista.push({ k: i, ano: a, mes: mm, txt: MESES[mm - 1].slice(0, 3) + '/' + String(a).slice(2) });
+    }
+    return lista;
+  }
+
+  const PER_MESES = { Mensal: 1, Bimestral: 2, Trimestral: 3, Semestral: 6, Anual: 12 };
+  function venceNoMes(periodicidade, k) {
+    const n = PER_MESES[periodicidade] || 1;
+    return k >= 0 && k % n === 0;
+  }
+
+  // Quais cláusulas valem para este contrato (mesma regra do sistema antigo).
+  function clausulasDoPlano(clausulas, plano) {
+    const unico = (plano || 'nenhum') === 'nenhum';
+    const pmoc = String(plano || '').toUpperCase() === 'PMOC';
+    return (clausulas || [])
+      .filter(c => c.ativo !== false)
+      .filter(c => {
+        const v = App.normaliza(c.vale_para || 'Todos');
+        return v === '' || v === 'todos'
+          || (v.indexOf('unico') >= 0 && unico)
+          || (v.indexOf('continuo') >= 0 && !unico)
+          || (v === 'pmoc' && pmoc);
+      })
+      .sort((a, b) => (Number(a.ordem) - Number(b.ordem)) || (Number(a.id) - Number(b.id)));
+  }
+
+  function descricaoServicos(plano, incluidos) {
+    const nomes = (incluidos || [])
+      .map(a => [a.codigo, a.tipo, a.local].filter(Boolean).join(' · '))
+      .join('; ');
+    if (plano === 'PMOC') {
+      return 'Manutenção preventiva mensal, com o Plano de Manutenção, Operação e Controle (PMOC), ' +
+        'dos equipamentos: ' + (nomes || 'a definir');
+    }
+    if (plano === 'mensal') {
+      return 'Manutenção preventiva mensal dos equipamentos: ' + (nomes || 'a definir');
+    }
+    return 'Serviços de climatização.';
+  }
+
+  function htmlContrato(c, aps, clausulas, e) {
+    const plano = c.plano || 'nenhum';
+    const incluidos = (aps || []).filter(a => (c.aparelhos_plano || []).indexOf(a.id) >= 0);
+    const valor = Number(c.valor_plano) || 0;
+    const cidade = e.cidade || 'Uberlândia';
+    const vazio = '<span style="color:#9fb5bd">__________</span>';
+    const campos = {
+      CLIENTE: esc(c.nome || ''),
+      VALOR: '<b>' + esc(App.dinheiro(valor)) + '</b>',
+      VALOR_EXTENSO: esc(extenso(valor)),
+      PERIODO: esc(plano === 'PMOC' ? 'mensal' : (plano === 'mensal' ? 'mensal' : '')),
+      DIA_VENCIMENTO: esc(c.dia_vencimento || '___'),
+      FORMA: '',
+      INICIO: esc(c.contrato_inicio ? dataBR(c.contrato_inicio) : '___/___/____'),
+      FIM: c.contrato_fim ? esc(dataBR(c.contrato_fim)) : 'prazo indeterminado',
+      ATE: c.contrato_fim ? 'até ' + esc(dataBR(c.contrato_fim)) : 'por prazo indeterminado',
+      AVISO_DIAS: '30',
+      FORO: esc(cidade) + '/MG',
+      GARANTIA: '90 (noventa) dias',
+      RESPONSAVEL_TECNICO: e.responsavel_tecnico ? esc(e.responsavel_tecnico) : vazio,
+      REGISTRO_RT: e.registro_rt ? esc(e.registro_rt) : 'registro ' + vazio,
+      ART: c.art_trt ? esc(c.art_trt) : vazio,
+      ORCAMENTO: ''
+    };
+    const servicos = '<div class="desc">' + esc(descricaoServicos(plano, incluidos)) + '</div>';
+    let n = 0;
+    const corpoClausulas = clausulasDoPlano(clausulas, plano).map(cl => {
+      let txt = esc(cl.texto || '');
+      let depois = '';
+      if (txt.indexOf('{SERVICOS}') >= 0) {
+        txt = txt.replace('{SERVICOS}', '');
+        depois = servicos;
+      }
+      txt = txt.replace(/\{([A-Z_]+)\}/g, (m, k) => campos[k] !== undefined ? campos[k] : m);
+      return '<h2>Cláusula ' + (++n) + 'ª · ' + esc(cl.titulo) + '</h2>' +
+        '<p style="text-align:justify;margin:0 0 6px">' + txt + '</p>' + depois;
+    }).join('');
+
+    const contratada = '<b>' + esc(e.nome || 'NG Ar Condicionado') + '</b>, inscrita no CNPJ nº ' +
+      esc(e.cnpj || '________________') + ', com sede em ' + esc(e.endereco || '________________') +
+      ', doravante denominada <b>CONTRATADA</b>';
+    const contratante = '<b>' + esc(c.nome || 'Cliente') + '</b>, inscrita no CPF/CNPJ nº ' +
+      '________________, com endereço em ' + esc(c.endereco || '________________') +
+      ', doravante denominada <b>CONTRATANTE</b>';
+
+    const assinaturas = '<table style="margin-top:36px;border:0"><tr>' +
+      '<td style="border:0;width:50%;text-align:center;padding:30px 8px 0;vertical-align:bottom">' +
+        '<div style="border-top:1px solid #22343c;margin:0 16px;padding-top:4px">' + esc(e.nome || 'NG Ar Condicionado') + '<br><small>CONTRATADA</small></div></td>' +
+      '<td style="border:0;width:50%;text-align:center;padding:30px 8px 0;vertical-align:bottom">' +
+        '<div style="border-top:1px solid #22343c;margin:0 16px;padding-top:4px">' + esc(c.nome || 'Cliente') + '<br><small>CONTRATANTE</small></div></td>' +
+    '</tr><tr>' +
+      '<td style="border:0;text-align:center;padding:40px 8px 0;vertical-align:bottom">' +
+        '<div style="border-top:1px solid #22343c;margin:0 16px;padding-top:4px">Testemunha 1<br><small>Nome e CPF</small></div></td>' +
+      '<td style="border:0;text-align:center;padding:40px 8px 0;vertical-align:bottom">' +
+        '<div style="border-top:1px solid #22343c;margin:0 16px;padding-top:4px">Testemunha 2<br><small>Nome e CPF</small></div></td>' +
+    '</tr></table>';
+
+    const corpo =
+      '<p style="text-align:justify">Pelo presente instrumento particular, de um lado ' + contratada +
+        ', e de outro ' + contratante + ', têm entre si justo e contratado o seguinte:</p>' +
+      corpoClausulas +
+      (c.contrato_obs ? '<h2>Observações</h2><div class="desc">' + esc(c.contrato_obs) + '</div>' : '') +
+      '<p style="margin-top:18px">' + esc(cidade) + ', ' + esc(dataExtenso(hojeISO())) + '.</p>' +
+      assinaturas;
+
+    return documento({
+      titulo: 'Contrato de prestação de serviços',
+      subtitulo: (c.nome || 'Cliente') + ' · ' + (plano === 'PMOC' ? 'PMOC' : (plano === 'mensal' ? 'Mensal' : 'Serviço único')),
+      corpo: corpo
+    }, e);
+  }
+
+  async function verContrato(clienteId) {
+    if (!clienteId) throw new Error('Cliente não informado.');
+    const [c, aps, clas, e] = await Promise.all([
+      BD.cliente(clienteId), BD.aparelhosDoCliente(clienteId), BD.clausulas(), empresa()
+    ]);
+    if (!c) throw new Error('Cliente não encontrado.');
+    if ((c.plano || 'nenhum') === 'nenhum') {
+      throw new Error('Este cliente está sem plano. Defina o contrato (mensal ou PMOC) antes de gerar o documento.');
+    }
+    imprimir(htmlContrato(c, aps || [], clas || [], e));
+  }
+
+  // ---------- PMOC: identificação e equipamentos (usados no plano e no relatório) ----------
+  function contratoTxtPmoc(c) {
+    const partes = [];
+    if (c.contrato_inicio) partes.push('início ' + dataBR(c.contrato_inicio));
+    if (c.contrato_fim) partes.push('fim ' + dataBR(c.contrato_fim));
+    if (c.valor_plano !== null && c.valor_plano !== undefined) partes.push(App.dinheiro(c.valor_plano) + '/mês');
+    return partes.join(' · ') || 'sem data';
+  }
+
+  function identPmocHTML(c, aps, e) {
+    const btus = (aps || []).reduce((t, a) => t + (Number(a.btus) || 0), 0);
+    const qtd = (aps || []).length;
+    return '<h2>1. Identificação do ambiente ou conjunto de ambientes</h2><table>' +
+        linha('Cliente', c.nome) +
+        linha('Endereço', c.endereco) +
+        linha('Telefone', c.telefone) +
+        linha('Contrato', contratoTxtPmoc(c)) +
+        linha('Equipamentos', qtd + ' aparelho' + (qtd === 1 ? '' : 's') + (btus ? ' · ' + btus + ' BTUs no total' : '')) +
+      '</table>' +
+      '<h2>2. Responsável técnico</h2><table>' +
+        linha('Empresa', (e.nome || 'NG Ar Condicionado') + (e.cnpj ? ' · CNPJ ' + e.cnpj : '')) +
+        linha('Responsável técnico', e.responsavel_tecnico) +
+        linha('Registro (CFT/CREA)', e.registro_rt) +
+        linha('ART / TRT', c.art_trt) +
+      '</table>';
+  }
+
+  function tabelaEquipPmoc(aps) {
+    return '<table><tr><th>ID</th><th>Local</th><th>Tipo</th><th>Marca</th><th>Capacidade</th>' +
+        '<th>Modelo</th><th>Checklist</th></tr>' +
+      (aps || []).map(a => '<tr><td>' + esc(a.codigo || '') + '</td><td>' + esc(a.local || '') + '</td>' +
+        '<td>' + esc(a.tipo || '') + '</td><td>' + esc(a.marca || '') + '</td>' +
+        '<td>' + esc(a.btus ? a.btus + ' BTUs' : '') + '</td><td>' + esc(a.modelo || '') + '</td>' +
+        '<td>' + esc(a.checklist || '') + '</td></tr>').join('') +
+    '</table>';
+  }
+
+  function tabelaClientePmoc(c) {
+    return '<h2>Cliente</h2><table>' +
+      linha('Cliente', c.nome) +
+      linha('Endereço', c.endereco) +
+      linha('Telefone', c.telefone) +
+      linha('Contrato', contratoTxtPmoc(c)) +
+    '</table>';
+  }
+
+  const SIGLA_PER = { Mensal: 'M', Bimestral: 'B', Trimestral: 'T', Semestral: 'S', Anual: 'A' };
+
+  function calendarioPmoc(ap, meses) {
+    const itens = (ap.itens || []).slice().sort((a, b) =>
+      ((ORDEM_PER.indexOf(a.periodicidade) < 0 ? 99 : ORDEM_PER.indexOf(a.periodicidade)) -
+       (ORDEM_PER.indexOf(b.periodicidade) < 0 ? 99 : ORDEM_PER.indexOf(b.periodicidade))) ||
+      (Number(a.ordem) - Number(b.ordem)));
+    if (!itens.length) {
+      return '<div class="aviso">Este checklist não tem itens. Cadastre em Configurações > Checklists.</div>';
+    }
+    let g = null;
+    return '<table class="t8 cal"><tr><th>Atividade</th><th class="c">Per.</th>' +
+        meses.map(m => '<th class="m">' + esc(m.txt) + '</th>').join('') + '</tr>' +
+      itens.map(i => {
+        let html = '';
+        if (i.periodicidade !== g) {
+          g = i.periodicidade;
+          html += '<tr class="gper"><td colspan="' + (meses.length + 2) + '">Serviços ' +
+            esc(PER_PLURAL[g] || String(g || '').toLowerCase()) + '</td></tr>';
+        }
+        html += '<tr><td>' + esc(i.item) + (i.unidade ? ' <small>(' + esc(i.unidade) + ')</small>' : '') + '</td>' +
+          '<td class="c">' + esc(SIGLA_PER[i.periodicidade] || '') + '</td>' +
+          meses.map(m => '<td class="m">' + (venceNoMes(i.periodicidade, m.k) ? '●' : '') + '</td>').join('') +
+        '</tr>';
+        return html;
+      }).join('') +
+    '</table>';
+  }
+
+  const LEGENDA_PMOC = 'Periodicidade: M = mensal · B = bimestral · T = trimestral · S = semestral · A = anual. ' +
+    '● = mês em que a atividade é feita, contando do mês do início do contrato.';
+
+  function htmlPlanoPmoc(d, e) {
+    const c = d.cliente || {};
+    const aps = (d.aparelhos || []).filter(a => a.no_plano);
+    if (!aps.length) {
+      throw new Error('Marque os aparelhos do plano antes de gerar o Plano PMOC.');
+    }
+    const meses = dozeMeses(c.contrato_inicio);
+    const capa = {
+      titulo: 'Plano de Manutenção, Operação e Controle (PMOC)',
+      subtitulo: (c.nome || 'Cliente') + ' · ' + (c.contrato_inicio ? 'início ' + dataBR(c.contrato_inicio) : 'sem data de início'),
+      corpo: identPmocHTML(c, aps, e) +
+        '<h2>3. Equipamentos do plano</h2>' + tabelaEquipPmoc(aps) +
+        '<div class="desc">Cada equipamento tem a sua folha a seguir, com o plano de manutenção dele. ' +
+          'As atividades seguem a Portaria GM/MS nº 3.523/1998, a Lei nº 13.589/2018 e a Resolução ANVISA RE nº 09/2003. ' +
+          'O plano deve ficar disponível no local para a fiscalização.</div>' +
+        '<h2>4. Recomendações aos ocupantes</h2><div class="desc">Manter portas e janelas fechadas com o aparelho ligado; ' +
+          'não bloquear a saída e o retorno de ar; avisar a contratada sobre ruídos, gotejamento, mau cheiro ou falta de ' +
+          'refrigeração; não fumar em ambiente climatizado; manter a renovação de ar prevista no projeto.</div>' +
+        vistosHTML(c, '', e, '')
+    };
+    const folhas = aps.map((a, i) => ({
+      titulo: 'Plano PMOC · ' + (a.tipo || 'Equipamento'),
+      subtitulo: (c.nome || 'Cliente') + ' · equipamento ' + (i + 1) + ' de ' + aps.length,
+      classe: 'aparelho' + ((a.itens || []).length > 20 ? ' denso' : ''),
+      corpo: tabelaClientePmoc(c) + aparelhoTabela(a) +
+        '<h2>Plano de manutenção deste equipamento</h2>' +
+        '<p class="sub" style="margin:2px 0">' + esc(LEGENDA_PMOC) + '</p>' +
+        calendarioPmoc(a, meses) +
+        vistosHTML(c, '', e, '')
+    }));
+    return documento([capa].concat(folhas), e);
+  }
+
+  async function verPlanoPmoc(clienteId) {
+    if (!clienteId) throw new Error('Cliente não informado.');
+    const [d, e] = await Promise.all([BD.pmocDados(clienteId, null), empresa()]);
+    imprimir(htmlPlanoPmoc(d, e));
+  }
+
+  // ---------- PMOC: relatório do mês ----------
+  // Junta o que foi respondido nos serviços concluídos do mês, um laudo por aparelho, no
+  // mesmo formato do relatório da visita (serviços por periodicidade, "Gera orçamento?" e
+  // as três assinaturas). O que não foi registrado aparece no resumo como "Sem registro".
+  function htmlRelatorioPmoc(d, e) {
+    const c = d.cliente || {};
+    const ref = d.mes && d.mes.ref ? d.mes.ref : '';
+    const servicos = d.servicos || [];
+    if (!servicos.length) {
+      throw new Error('Nada registrado em ' + mesTexto(ref) + ' para ' + (c.nome || 'este cliente') + '.');
+    }
+
+    const porAp = {};
+    servicos.forEach(s => {
+      (s.aparelhos || []).forEach(a => {
+        const g = porAp[a.id] = porAp[a.id] || { ap: a, itens: {}, servicos: {} };
+        g.servicos[s.id] = s;
+        (a.itens || []).forEach(it => { g.itens[it.id] = it; });
+      });
+    });
+    const grupos = Object.keys(porAp).map(k => {
+      const g = porAp[k];
+      g.lista = Object.keys(g.itens).map(k2 => g.itens[k2])
+        .sort((a, b) => Number(a.ordem) - Number(b.ordem));
+      g.nok = g.lista.filter(it => it.resposta === 'nok');
+      g.datas = Array.from(new Set(Object.keys(g.servicos).map(id => dataBR(g.servicos[id].data)).filter(Boolean))).join(', ');
+      g.tecnicos = Array.from(new Set(Object.keys(g.servicos).map(id => g.servicos[id].tecnico).filter(Boolean))).join(', ');
+      return g;
+    });
+
+    const plano = (d.aparelhos || []).filter(a => a.no_plano);
+    const linhasResumo = plano.map(a => {
+      const g = grupos.find(x => x.ap.id === a.id);
+      return '<tr><td>' + esc((a.tipo || '') + ' · ' + (a.codigo || '')) + '</td>' +
+        '<td>' + esc(a.local || '') + '</td>' +
+        '<td class="c">' + (g ? g.lista.length : '—') + '</td>' +
+        '<td style="color:' + (!g ? '#8a9aa1' : (g.nok.length ? '#c0392b' : '#1d7a4b')) + ';font-weight:bold">' +
+          (!g ? 'Sem registro no mês' : (g.nok.length ? g.nok.length + ' com problema' : 'Em ordem')) + '</td></tr>';
+    }).concat(grupos.filter(g => !plano.some(a => a.id === g.ap.id)).map(g =>
+      '<tr><td>' + esc((g.ap.tipo || '') + ' · ' + (g.ap.codigo || '')) + '</td><td>' + esc(g.ap.local || '') +
+      '</td><td class="c">' + g.lista.length + '</td><td style="color:#8a9aa1;font-weight:bold">Fora do plano</td></tr>'
+    )).join('');
+
+    const noks = grupos.reduce((t, g) => t.concat(g.nok.map(it => (g.ap.codigo || '') + ' · ' + it.item +
+      (it.texto ? ' (' + it.texto + ')' : ''))), []);
+
+    const capa = {
+      titulo: 'Relatório de manutenção PMOC · ' + mesTexto(ref),
+      subtitulo: (c.nome || 'Cliente') + ' · ' + mesTexto(ref),
+      corpo: identPmocHTML(c, plano, e) +
+        '<h2>3. Resumo de ' + esc(mesTexto(ref)) + '</h2>' +
+        '<table><tr><th>Equipamento</th><th>Localização</th><th class="c">Itens</th><th>Situação</th></tr>' +
+          linhasResumo + '</table>' +
+        (noks.length ? '<div class="aviso">Itens com problema: ' + esc(noks.join('; ')) + '</div>' : '') +
+        '<div class="desc">O laudo de cada equipamento, com os serviços feitos e as assinaturas, está nas folhas a seguir.</div>' +
+        vistosHTML(c, '', e, '')
+    };
+
+    const folhas = grupos.map((g, i) => {
+      const gruposPer = gruposPorPeriodicidade(g.lista);
+      const obs = g.lista.filter(it => String(it.texto || '').trim())
+        .map(it => it.item + ': ' + String(it.texto).trim());
+      const corpo = tabelaClientePmoc(c) + aparelhoTabela(g.ap) +
+        '<table><tr><td class="r">Execução</td><td>' + esc(g.datas || dataBR(hojeISO())) +
+          ' · técnico ' + esc(g.tecnicos || '—') + ' · ' + g.lista.length + ' itens verificados · ' +
+          (g.nok.length
+            ? '<b style="color:#c0392b">' + g.nok.length + ' item(ns) com problema</b>'
+            : '<b style="color:#1d7a4b">tudo em ordem</b>') + '</td></tr></table>' +
+        gruposPer.map(p => '<h3>' + esc(tituloPeriodo(p.periodo)) + '</h3>' + tabelaItens(p.itens)).join('') +
+        '<p class="sub" style="margin:2px 0">OK = em ordem · Não OK = com problema · N.A. = não se aplica · números = medição.</p>' +
+        '<p style="margin:8px 0 2px"><b>Gera orçamento?</b> &nbsp; (' + (g.nok.length ? 'X' : '&nbsp;&nbsp;') +
+          ') Sim &nbsp; ( &nbsp; ) Não</p>' +
+        '<p style="margin:4px 0"><b>Obs.:</b> ' + (obs.length ? esc(obs.join('; '))
+          : '<span style="color:#9fb5bd">______________________________________________________________________</span>') + '</p>' +
+        vistosHTML(c, g.tecnicos, e, '');
+      return {
+        classe: 'aparelho' + (g.lista.length + gruposPer.length * 2 > 26 ? ' denso' : ''),
+        titulo: 'Relatório de manutenção preventiva · ' + mesTexto(ref),
+        subtitulo: [g.ap.tipo, g.ap.local].filter(Boolean).join(' · ') + ' · equipamento ' + (i + 1) + ' de ' + grupos.length,
+        corpo: corpo
+      };
+    });
+
+    return documento([capa].concat(folhas), e);
+  }
+
+  async function verRelatorioPmoc(clienteId, mes) {
+    if (!clienteId) throw new Error('Cliente não informado.');
+    const [d, e] = await Promise.all([BD.pmocDados(clienteId, mes || null), empresa()]);
+    imprimir(htmlRelatorioPmoc(d, e));
+  }
+
   // ---------- abrir um documento ----------
-  // tipo: 'relatorio' | 'orcamento' | 'recibo'. opcoes: { forma } (recibo).
+  // tipo: 'relatorio' | 'orcamento' | 'recibo'. opcoes: { forma, pix } (recibo).
   async function ver(tipo, servicoId, opcoes) {
     if (!servicoId) throw new Error('Serviço não informado.');
     const [d, e] = await Promise.all([BD.documentoDados(servicoId), empresa()]);
     let html;
     if (tipo === 'relatorio') html = htmlRelatorio(d, e);
     else if (tipo === 'orcamento') html = htmlOrcamento(d, e);
-    else if (tipo === 'recibo') html = htmlRecibo(d, e, opcoes || {});
+    else if (tipo === 'recibo') {
+      const o = Object.assign({}, opcoes || {});
+      // Um serviço ainda não pago é "a receber": o recibo leva o PIX/QR.
+      if (o.pix === undefined) o.pix = (d.servico || {}).etapa !== 'pago';
+      html = htmlRecibo(d, e, o);
+    }
     else throw new Error('Documento desconhecido.');
     imprimir(html);
   }
@@ -525,5 +1064,10 @@ const Docs = (() => {
   // Depois de mudar a empresa (logo, rodapé…), o próximo documento lê os dados de novo.
   function limparCache() { empresaCache = null; }
 
-  return { ver, extenso, limparCache, reciboLancamento, relatorioContador };
+  return {
+    ver, extenso, limparCache, reciboLancamento, relatorioContador,
+    verContrato, verPlanoPmoc, verRelatorioPmoc,
+    // Os montadores de HTML também ficam à mão para o teste visual dos documentos.
+    html: { contrato: htmlContrato, planoPmoc: htmlPlanoPmoc, relatorioPmoc: htmlRelatorioPmoc }
+  };
 })();

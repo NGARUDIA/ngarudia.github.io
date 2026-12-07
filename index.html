@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!-- =====================================================================================
      index.html — a "casca" do app da NG (GitHub Pages).
-     O endereço abre no site da empresa; dali entram a Área da equipe (#entrar) e a
-     Área do cliente (#cliente). O QR do aparelho abre em #a/NG-0042.
+     O endereço abre no site da empresa; o botão "Entrar" (e os endereços #entrar e #cliente)
+     abre o mesmo login para escritório, técnico e cliente. O QR do aparelho abre em #a/NG-0042.
      Só tem o esqueleto; o comportamento fica em js/ (um arquivo por assunto).
      Este arquivo é PÚBLICO: nada de chave secreta, ID de planilha ou dado de cliente.
      ===================================================================================== -->
@@ -28,11 +28,14 @@ try {
   var t = localStorage.getItem('ng_tema');
   var escuro = t === 'escuro' || (t !== 'claro' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
   if (escuro) document.documentElement.setAttribute('data-tema', 'escuro');
+  // Já tem sessão guardada? Então mostra a tela de carregamento (logo girando) até entrar.
+  if (localStorage.getItem('ng-sessao')) document.documentElement.classList.add('tem-sessao');
 } catch (e) { /* navegador sem localStorage: fica no tema claro */ }
 </script>
 </head>
 <body>
 <div id="carreg" class="hide"></div>
+<div id="carregando" aria-live="polite"><div><span class="ng-logo gira" data-marca style="--size:.8"></span><div class="msg">Carregando…</div></div></div>
 
 <!-- ============================== SITE DA NG (a frente) ============================== -->
 <!-- O visual e os textos vieram do site antigo (NGARCL/site). Os dados de contato são
@@ -53,11 +56,8 @@ try {
         <a href="#contato">Contato</a>
         <button type="button" class="siteNavTema" data-tema-bt="texto">Tema escuro</button>
       </nav>
-      <a class="siteBtn siteCont" href="#entrar" title="Área da equipe">
-        <span data-ico="cadeado"></span><span><span class="siteLongo">Área da </span>equipe</span>
-      </a>
-      <a class="siteBtn siteCont" href="#cliente" title="Área do cliente">
-        <span data-ico="eu"></span><span><span class="siteLongo">Área do </span>cliente</span>
+      <a class="siteBtn siteCont" href="#entrar" title="Entrar">
+        <span data-ico="entrar"></span><span>Entrar</span>
       </a>
       <button type="button" class="siteTema" data-tema-bt aria-label="Trocar o tema"></button>
       <button type="button" class="siteMenuBt" id="siteMenuBt" aria-label="Abrir menu" aria-expanded="false" aria-controls="siteNav">
@@ -248,8 +248,7 @@ try {
         <span data-end>Rua do Conde, 866, Pacaembu, Uberlândia/MG</span>
       </div>
       <div class="siteRodapeLinks">
-        <a href="#entrar">Área da equipe</a><br>
-        <a href="#cliente">Área do cliente</a><br>
+        <a href="#entrar">Entrar</a><br>
         <a href="#contato">Contato</a>
       </div>
     </div>
@@ -308,6 +307,7 @@ try {
       <b>NG Ar Condicionado</b>
     </div>
     <div class="hdrDir">
+      <button type="button" class="hbtn hbtnSite" id="bSiteTopo" title="Ver o site" aria-label="Ver o site">Ver o site</button>
       <button type="button" class="hbtn" data-tema-bt title="Trocar o tema" aria-label="Trocar o tema"></button>
       <div id="bConta" title="Quem está usando">
         <span class="avatar" id="quemIni"></span>
@@ -332,6 +332,7 @@ try {
 <script src="js/icones.js"></script>
 <script src="js/site.js"></script>
 <script src="js/app.js"></script>
+<script src="js/mensagens.js"></script>
 <script src="js/fila.js"></script>
 <script src="js/qrcode.js"></script>
 <script src="js/pix.js"></script>
@@ -340,6 +341,7 @@ try {
 <script src="js/qr.js"></script>
 <script src="js/ficha.js"></script>
 <script src="js/clientes.js"></script>
+<script src="js/pmoc.js"></script>
 <script src="js/aparelhos.js"></script>
 <script src="js/quadro.js"></script>
 <script src="js/hoje.js"></script>

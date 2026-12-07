@@ -656,11 +656,9 @@ const Dinheiro = (() => {
           msg.className = 'msg err';
           return;
         }
-        const texto = 'Olá! Segue o relatório da NG Ar Condicionado de ' + rel.titulo + '.\n' +
-          'Entradas: ' + App.dinheiro(rel.entradas) + '\n' +
-          'Saídas: ' + App.dinheiro(rel.saidas) + '\n' +
-          'Resultado: ' + App.dinheiro(rel.resultado) + '\n' +
-          'O PDF e a planilha vão em anexo.';
+        const texto = Mensagens.texto('contador', {
+          empresa: emp, titulo: rel.titulo, entradas: rel.entradas, saidas: rel.saidas, resultado: rel.resultado
+        });
         const w = window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(texto), '_blank');
         if (!w) {
           msg.textContent = 'O navegador bloqueou a janela do WhatsApp. Libere os pop-ups e tente de novo.';

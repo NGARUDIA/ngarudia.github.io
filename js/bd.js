@@ -238,7 +238,7 @@ const BD = (() => {
   async function empresa() {
     precisa();
     const { data, error } = await cli.from('empresa')
-      .select('nome,cnpj,telefone,whatsapp,email,endereco,instagram,pix,pix_cidade,whatsapp_contador,logo_url,rodape,validade_orcamento,condicoes')
+      .select('nome,cnpj,telefone,whatsapp,email,endereco,instagram,pix,pix_cidade,whatsapp_contador,logo_url,rodape,validade_orcamento,condicoes,cidade,responsavel_tecnico,registro_rt')
       .eq('id', 1)
       .maybeSingle();
     if (error) throw traduz(error);
@@ -249,7 +249,8 @@ const BD = (() => {
   async function empresaSalvar(campos) {
     precisa();
     const permitidos = ['nome', 'cnpj', 'telefone', 'whatsapp', 'email', 'endereco', 'instagram',
-      'pix', 'pix_cidade', 'whatsapp_contador', 'logo_url', 'rodape', 'validade_orcamento', 'condicoes'];
+      'pix', 'pix_cidade', 'whatsapp_contador', 'logo_url', 'rodape', 'validade_orcamento', 'condicoes',
+      'cidade', 'responsavel_tecnico', 'registro_rt'];
     const limpos = {};
     permitidos.forEach(k => {
       if (Object.prototype.hasOwnProperty.call(campos || {}, k)) limpos[k] = campos[k];
@@ -297,7 +298,8 @@ const BD = (() => {
   async function precos() {
     precisa();
     const { data, error } = await cli.from('precos')
-      .select('id,servico,valor,ordem')
+      .select('id,servico,valor,ordem,tipo,unidade')
+      .order('tipo')
       .order('ordem')
       .order('servico');
     if (error) throw traduz(error);
@@ -311,6 +313,10 @@ const BD = (() => {
       valor: Number(d.valor) || 0
     };
     if (d.ordem !== undefined && d.ordem !== null) campos.ordem = Number(d.ordem) || 0;
+    // Tipo e unidade existem desde o sql/15-ajustes.sql. Enquanto ele não rodar, a tela
+    // manda os campos mesmo assim e o banco recusa; a mensagem em português avisa.
+    if (d.tipo !== undefined) campos.tipo = d.tipo === 'material' ? 'material' : 'servico';
+    if (d.unidade !== undefined) campos.unidade = String(d.unidade || '').trim() || 'un';
     const q = d.id
       ? cli.from('precos').update(campos).eq('id', d.id)
       : cli.from('precos').insert(campos);
@@ -331,7 +337,7 @@ const BD = (() => {
   async function clausulas() {
     precisa();
     const { data, error } = await cli.from('clausulas')
-      .select('id,ordem,titulo,texto,ativo')
+      .select('id,ordem,titulo,texto,ativo,vale_para')
       .order('ordem')
       .order('id');
     if (error) throw traduz(error);
@@ -344,7 +350,9 @@ const BD = (() => {
       ordem: Number(d.ordem) || 0,
       titulo: String(d.titulo || '').trim(),
       texto: String(d.texto || '').trim(),
-      ativo: d.ativo !== false
+      ativo: d.ativo !== false,
+      // "Vale para": Todos · Serviço único · Contínuo · PMOC (como no sistema antigo).
+      vale_para: String(d.vale_para || 'Todos')
     };
     const q = d.id
       ? cli.from('clausulas').update(campos).eq('id', d.id)
@@ -439,10 +447,92 @@ const BD = (() => {
   async function cliente(id) {
     precisa();
     const { data, error } = await cli.from('clientes')
-      .select('id,nome,telefone,endereco,plano,valor_plano')
+      .select('id,nome,telefone,endereco,plano,valor_plano,' +
+        'contrato_inicio,contrato_fim,dia_vencimento,art_trt,contrato_obs,aparelhos_plano,' +
+        'genero,pessoa,contato_local')
       .eq('id', id)
       .maybeSingle();
     if (error) throw traduz(error);
+    return data;
+  }
+
+  // O contrato é o plano do cliente (não existe tabela de contratos): salva só o que veio.
+  async function contratoSalvar(d) {
+    precisa();
+    const campos = {};
+    if ('plano' in (d || {})) campos.plano = ['nenhum', 'mensal', 'PMOC'].indexOf(d.plano) >= 0 ? d.plano : 'nenhum';
+    if ('valor_plano' in (d || {})) {
+      campos.valor_plano = d.valor_plano === '' || d.valor_plano === null || d.valor_plano === undefined
+        ? null : Number(d.valor_plano);
+    }
+    if ('contrato_inicio' in (d || {})) campos.contrato_inicio = d.contrato_inicio || null;
+    if ('contrato_fim' in (d || {})) campos.contrato_fim = d.contrato_fim || null;
+    if ('dia_vencimento' in (d || {})) {
+      campos.dia_vencimento = d.dia_vencimento === '' || d.dia_vencimento === null || d.dia_vencimento === undefined
+        ? null : Math.round(Number(d.dia_vencimento));
+    }
+    if ('art_trt' in (d || {})) campos.art_trt = String(d.art_trt || '').trim() || null;
+    if ('contrato_obs' in (d || {})) campos.contrato_obs = String(d.contrato_obs || '').trim() || null;
+    if ('aparelhos_plano' in (d || {})) campos.aparelhos_plano = Array.isArray(d.aparelhos_plano) ? d.aparelhos_plano : [];
+    const { data, error } = await cli.from('clientes').update(campos).eq('id', d.id).select('id').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para salvar o contrato. Confira se você está no escritório.');
+    return data;
+  }
+
+  // ---------- PMOC (tarefa 15) ----------
+  // A lista e a ficha do PMOC vêm de funções do banco (só o escritório chama):
+  // a tela não precisa juntar cliente + aparelhos + checklist + meses sozinha.
+  async function pmocClientes() {
+    precisa();
+    const { data, error } = await cli.rpc('pmoc_clientes');
+    if (error) throw traduz(error);
+    return data || [];
+  }
+
+  async function pmocDados(clienteId, mes) {
+    precisa();
+    const m = /^(\d{4})-(\d{2})/.exec(String(mes || ''));
+    const { data, error } = await cli.rpc('pmoc_dados', {
+      p_cliente: clienteId,
+      p_mes: m ? m[1] + '-' + m[2] + '-01' : null
+    });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  // Troca o checklist de um aparelho (vazio = volta ao checklist do tipo).
+  async function aparelhoChecklist(aparelhoId, modelo) {
+    precisa();
+    const { data, error } = await cli.from('aparelhos')
+      .update({ modelo_checklist: modelo ? String(modelo).trim() : null })
+      .eq('id', aparelhoId)
+      .select('id')
+      .maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para trocar o checklist do aparelho.');
+    return data;
+  }
+
+  // A periodicidade de um item só para este contrato (vazio = a do checklist do tipo).
+  async function planoItemPeriodo(clienteId, itemId, periodicidade) {
+    precisa();
+    if (!periodicidade) {
+      const { data, error } = await cli.from('plano_itens')
+        .delete().eq('cliente_id', clienteId).eq('item_id', Number(itemId))
+        .select('item_id').maybeSingle();
+      if (error) throw traduz(error);
+      return data || null;
+    }
+    if (['Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'].indexOf(periodicidade) < 0) {
+      throw new Error('Periodicidade inválida.');
+    }
+    const { data, error } = await cli.from('plano_itens')
+      .upsert({ cliente_id: clienteId, item_id: Number(itemId), periodicidade: periodicidade },
+        { onConflict: 'cliente_id,item_id' })
+      .select('item_id').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para salvar a periodicidade do item.');
     return data;
   }
 
@@ -456,7 +546,7 @@ const BD = (() => {
         .select('id,etapa,cliente_id,aparelhos,tecnico_id,data,descricao,itens,origem,contato_nome,contato_telefone,criado_em')
         .neq('etapa', 'pago')
         .order('criado_em', { ascending: true }),
-      cli.from('clientes').select('id,nome,telefone').order('nome'),
+      cli.from('clientes').select('id,nome,telefone,genero,pessoa,contato_local').order('nome'),
       cli.from('v_aparelho_situacao')
         .select('id,codigo,cliente_id,cliente,tipo,local,proxima,situacao')
         .order('codigo'),
@@ -511,13 +601,15 @@ const BD = (() => {
   // ---------- Escritório: clientes e aparelhos ----------
   async function clienteSalvar(d) {
     precisa();
+    // Só os dados do cadastro. O plano/contrato é salvo por contratoSalvar (tela do contrato).
     const campos = {
       nome: String(d.nome || '').trim(),
       telefone: String(d.telefone || '').trim() || null,
       endereco: String(d.endereco || '').trim() || null,
-      plano: d.plano || 'nenhum',
-      valor_plano: d.valor_plano === '' || d.valor_plano === null || d.valor_plano === undefined
-        ? null : Number(d.valor_plano)
+      // Tratamento das mensagens e documentos ("Sr. Aldo"). Empresa é saudada pelo contato no local.
+      genero: d.genero === 'masculino' || d.genero === 'feminino' ? d.genero : null,
+      pessoa: d.pessoa === 'juridica' ? 'juridica' : 'fisica',
+      contato_local: String(d.contato_local || '').trim() || null
     };
     const q = d.id
       ? cli.from('clientes').update(campos).eq('id', d.id)
@@ -650,7 +742,7 @@ const BD = (() => {
     const s = await cli.from('servicos').select('cliente_id').eq('id', servicoId).maybeSingle();
     if (s.error) throw traduz(s.error);
     if (!s.data) return null;
-    const c = await cli.from('clientes').select('id,nome,telefone').eq('id', s.data.cliente_id).maybeSingle();
+    const c = await cli.from('clientes').select('id,nome,telefone,genero,pessoa,contato_local').eq('id', s.data.cliente_id).maybeSingle();
     if (c.error) throw traduz(c.error);
     return c.data || null;
   }
@@ -791,6 +883,40 @@ const BD = (() => {
     precisa();
     const { data, error } = await cli.rpc('documento_dados', { p_servico: servicoId });
     if (error) throw traduz(error);
+    // O tratamento (Sr./Sra.) e o contato no local vêm do cadastro. Se não der para ler (ex.: o
+    // técnico não abre a tabela de clientes), o documento sai no neutro, que nunca erra.
+    if (data && data.cliente && data.cliente.id) {
+      try {
+        const x = await cli.from('clientes').select('genero,pessoa,contato_local').eq('id', data.cliente.id).maybeSingle();
+        if (x.data) Object.assign(data.cliente, x.data);
+      } catch (e) { /* segue sem o tratamento */ }
+    }
+    return data;
+  }
+
+  // ---------- Excluir com avisos (tarefa 17) ----------
+  // O que usa o registro: { pode, bloqueio, avisos[] }. tabela: clientes, aparelhos,
+  // tipos_checklist, modelos (item de checklist), precos ou clausulas.
+  async function oQueDepende(tabela, id) {
+    precisa();
+    const { data, error } = await cli.rpc('o_que_depende', { p_tabela: tabela, p_id: String(id) });
+    if (error) throw traduz(error);
+    return data || { pode: true, bloqueio: null, avisos: [] };
+  }
+
+  async function clienteExcluir(id) {
+    precisa();
+    const { data, error } = await cli.from('clientes').delete().eq('id', id).select('id').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para excluir o cliente. Atualize a tela.');
+    return data;
+  }
+
+  async function aparelhoExcluir(id) {
+    precisa();
+    const { data, error } = await cli.from('aparelhos').delete().eq('id', id).select('id').maybeSingle();
+    if (error) throw traduz(error);
+    if (!data) throw new Error('Não deu para excluir o aparelho. Atualize a tela.');
     return data;
   }
 
@@ -876,12 +1002,14 @@ const BD = (() => {
     siteDados, pedidoSite,
     etiquetasGerar, etiquetaVincular, etiquetasLivres, etiquetaDoAparelho,
     clientes, cliente, quadroDados, servicoCriar, servicoSalvar,
-    clienteSalvar, aparelhoCriar, aparelhosTodos,
+    clienteSalvar, contratoSalvar, aparelhoCriar, aparelhosTodos,
+    pmocClientes, pmocDados, aparelhoChecklist, planoItemPeriodo,
     dinheiroMes, dinheiroPeriodo, dinheiroSalvar, dinheiroExcluir, dinheiroPagar,
     servicoPago, clienteDoServico,
     pessoaDoCliente, usuariosTomados, pessoaCriarCliente,
     clienteArea, servicoAprovar, clienteChamadoCriar,
     agendaTecnico, tecnicoServico, tecnicoComecar, tecnicoConcluir, tecnicoResponder,
-    documentoDados, arquivoSalvar, ajudante
+    documentoDados, arquivoSalvar, ajudante,
+    oQueDepende, clienteExcluir, aparelhoExcluir
   };
 })();

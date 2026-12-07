@@ -67,26 +67,42 @@ h1, h2, h3 { margin: 0; color: var(--grafite); letter-spacing: -.01em; }
 .ng-logo .ng-mid { fill: var(--logo-esc); }
 .ng-logo .ng-mid .t-ar { fill: var(--azul); }
 .ng-logo .word {
+  font-family: Arial, Helvetica, sans-serif; /* a mesma fonte do sistema antigo */
   font-weight: 700;
   font-style: italic;
   white-space: nowrap;
   font-size: calc(40px * var(--size));
   letter-spacing: -.04em;
   line-height: 1;
-  color: var(--azul);
 }
+.ng-logo .word .ar { color: var(--azul); }
+.ng-logo .word > span { display: inline-block; }
 
-/* Entrada: o vento "sopra" e o nome aparece. */
+/* Entrada: o vento "sopra" e o nome aparece (mesmos tempos do sistema antigo). */
 .ng-logo.intro .wind { stroke-dashoffset: 1; animation: ng-blow .95s var(--ease) forwards; }
 .ng-logo.intro .w2 { animation-delay: .18s; }
 .ng-logo.intro .w3 { animation-delay: .36s; }
 .ng-logo.intro .ng-mid { animation: ng-surge .6s var(--ease) .75s both; }
-.ng-logo.intro .word { animation: ng-in .7s var(--ease) 1s both; }
+.ng-logo.intro .word .ar { animation: ng-in .7s var(--ease) 1.05s both; }
 
 /* Carregando: o vento gira sem parar. */
 .ng-logo.gira .wind { animation: ng-gust 1.8s var(--ease) infinite; }
 .ng-logo.gira .w2 { animation-delay: .2s; }
 .ng-logo.gira .w3 { animation-delay: .4s; }
+
+/* Janela: o fundo aparece e a caixa sobe (mesmos tempos do sistema antigo). Fecha na hora. */
+@keyframes aparecer { from { opacity: 0; } }
+@keyframes subir { from { transform: translateY(30px); opacity: 0; } }
+
+/* Tela de carregamento: só aparece quando há sessão guardada (a pessoa vai entrar direto). */
+#carregando {
+  position: fixed; inset: 0; z-index: 300; display: grid; place-items: center;
+  background: var(--fundo); transition: opacity .4s, visibility .4s;
+  opacity: 0; visibility: hidden; pointer-events: none;
+}
+html.tem-sessao #carregando:not(.sumir) { opacity: 1; visibility: visible; pointer-events: auto; }
+#carregando .msg { margin-top: 12px; color: var(--suave); font-size: 13px; text-align: center; }
+#carregando > div { display: flex; flex-direction: column; align-items: center; }
 
 @keyframes ng-blow { to { stroke-dashoffset: 0; } }
 @keyframes ng-surge { from { opacity: 0; } to { opacity: 1; } }
@@ -236,6 +252,8 @@ html[data-tema="escuro"] .rodapeLogin .lnk:hover { color: var(--azul); }
   .ng-logo, .ng-logo * { animation: none !important; }
   .ng-logo .wind { stroke-dashoffset: 0 !important; }
   #carreg:after { animation: none; width: 100%; }
+  .janelaFundo, .janela { animation: none; }
+  #carregando { transition: none; }
 }
 
 /* =====================================================================================
@@ -422,8 +440,10 @@ html[data-tema="escuro"] .qrRodape .lnk:hover { color: var(--azul); }
   position: fixed; inset: 0; z-index: 150;
   background: #0007; display: flex; align-items: flex-start; justify-content: center;
   padding: 18px; overflow: auto;
+  animation: aparecer .2s;
 }
 .janela {
+  animation: subir .28s var(--ease);
   position: relative; width: 100%; max-width: 540px; margin: auto;
   background: var(--cartao); border-radius: 20px; box-shadow: 0 20px 60px #0008;
   padding: 18px 16px 16px;
@@ -1091,3 +1111,125 @@ html[data-tema="escuro"] .cfgSeta { color: var(--azul); }
   .finItem .finValor { margin-left: 44px; }
   .finItem .selo { margin-left: 0; }
 }
+
+/* =====================================================================================
+   TAREFA 14 — ajustes do Irving: respiro dos formulários, "Ver o site" no topo,
+   ponto do selo sem emoji, atualização automática, itens do orçamento com quantidade
+   e a tabela de preços com Tipo e Unidade.
+   As regras desta parte valem por cima das de cima.
+   ===================================================================================== */
+
+/* Ponto do selo: desenhado pelo CSS (o emoji ● mudava de tamanho em cada celular). */
+.selo { display: inline-flex; align-items: center; gap: 6px; }
+.pontoSelo { width: 7px; height: 7px; border-radius: 50%; flex: none; background: currentColor; }
+
+/* "Atualizado às 14:32" discreto, embaixo do título do quadro e do Hoje. */
+.atualizado { font-size: 11.5px; color: var(--suave); margin: -4px 4px 10px; min-height: 1em; }
+
+/* "Ver o site" no cabeçalho (o mesmo caminho do menu, sempre à vista). */
+.hbtnSite { gap: 6px; font-size: 13px; font-weight: 600; }
+.hbtnSite .ico { width: 17px; height: 17px; }
+@media (max-width: 700px) {
+  .hbtnSite { padding: 6px 8px; }
+  .hbtnSite .hbtnTxt { display: none; }
+}
+
+/* Respiro dos campos: nada encosta na borda do cartão, da janela ou da tela. */
+input, select, textarea { min-width: 0; max-width: 100%; }
+.card > label:first-child, .card > .grid2:first-child label { margin-top: 0; }
+.janela { padding: 20px 18px 18px; }
+.janela .grid2 { gap: 0 12px; }
+
+/* Item do orçamento: descrição em cima e quantidade × valor embaixo (no celular). */
+.itemOrc { align-items: flex-start; flex-wrap: wrap; }
+.itemOrcDesc { flex: 1 1 220px; }
+.itemOrc .qtd { width: 66px; flex: none; text-align: center; }
+.itemOrc .num { width: 105px; }
+.itemTipo { display: block; color: var(--suave); font-size: 11px; margin: 3px 0 0 2px; }
+.sugBt span { text-align: right; }
+.sugBt b { flex: 1; min-width: 0; }
+
+/* Tabela de preços: nome/valor numa linha e Tipo/Unidade na de baixo. */
+.cfgFiltroPreco { margin: 2px 0 12px; }
+.cfgPreco { display: block; padding: 10px 0; }
+.cfgPrecoLinha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cfgPrecoLinha + .cfgPrecoLinha { margin-top: 8px; }
+.cfgPrecoNome { flex: 1 1 200px; min-width: 0; }
+.cfgPrecoValor { width: 112px; flex: none; text-align: right; }
+.cfgPrecoTipo { flex: 1 1 130px; max-width: 190px; padding: 9px 10px; font-size: 14px; }
+.cfgPrecoUnidade { width: 82px; flex: none; text-align: center; padding: 9px 8px; font-size: 14px; }
+.cfgPreco .itemX { width: 38px; height: 38px; flex: none; margin-left: auto; }
+
+/* Passos do serviço: o "feito" agora é o ícone de check, não o ✓ de texto. */
+.passoTxt { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; }
+.passoTxt .ico { width: 12px; height: 12px; color: var(--azul); stroke-width: 2.6; vertical-align: -1px; }
+
+@media (max-width: 600px) {
+  /* Mais respiro interno nos formulários do celular (a tela tem menos borda). */
+  .janelaFundo { padding: 10px; }
+  .janela { padding: 18px 14px 14px; border-radius: 16px; }
+  .caixaLogin .card { padding: 22px 18px; }
+  .finTopo { padding: 14px 14px 16px; }
+  .cfgPrecoLinha { gap: 6px; }
+  .cfgPrecoNome { flex: 1 1 100%; }
+  .cfgPrecoTipo { flex: 1 1 120px; max-width: none; }
+  .itemOrc { gap: 6px; }
+  .itemOrcDesc { flex: 1 1 100%; }
+  .itemOrc .num { flex: 1; width: auto; }
+  .itemOrc .qtd { width: 64px; }
+}
+
+/* Complemento da tarefa 14 (o resto está na seção acima). */
+.atualizado:empty { display: none; }
+.itemOrc .itemX { align-self: flex-start; }
+.card > label + input, .card > label + textarea, .card > label + select { margin-top: 2px; }
+
+/* =====================================================================================
+   PMOC (tarefa 15): aparelhos do plano, calendário de 12 meses e o que foi feito no mês.
+   O calendário rola para o lado no celular (12 meses + o nome da atividade não cabem).
+   ===================================================================================== */
+.pmocApa { padding: 10px 2px; border-top: 1px solid var(--linha); }
+.pmocApa:first-child { border-top: 0; }
+.pmocApa.off { opacity: .62; }
+.pmocApa .cbLinha { padding: 2px; }
+.pmocApaCheck { margin: 6px 0 0 30px; }
+.pmocApaCheck .cfgMini { max-width: 260px; }
+.pmocApaCheck .cfgMini select { min-width: 180px; }
+
+.pmocCalCard { padding-bottom: 12px; }
+.pmocCalWrap { overflow-x: auto; margin: 2px -4px 6px; padding: 0 4px 4px; }
+.pmocCal { border-collapse: collapse; min-width: 540px; width: 100%; font-size: 12px; }
+.pmocCal th, .pmocCal td { padding: 5px 6px; border-bottom: 1px solid var(--linha); text-align: left; vertical-align: middle; }
+.pmocCal th { color: var(--suave); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.pmocCal th.m, .pmocCal td.m { text-align: center; width: 30px; padding: 5px 2px; white-space: nowrap; }
+.pmocCal tr.grp td { background: var(--azul-bg); color: var(--azul-esc); font-weight: 700; font-size: 11px; }
+.pmocCal .per { width: 130px; }
+.pmocCal .per select { padding: 5px 6px; font-size: 12px; border-radius: 8px; min-width: 118px; }
+.pmocPonto { color: var(--azul); font-size: 13px; line-height: 1; }
+html[data-tema="escuro"] .pmocCal tr.grp td { color: var(--azul); }
+html[data-tema="escuro"] .pmocPonto { color: var(--azul); }
+
+.pmocMeses button small { font-weight: 400; color: var(--suave); }
+.pmocResAp { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--linha); }
+.pmocResAp > b { display: block; color: var(--grafite); font-size: 13px; margin-bottom: 2px; }
+.pmocResIt { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; font-size: 12.5px; }
+.pmocResIt span { flex: 1; min-width: 0; color: var(--texto); }
+.pmocResIt b { flex: none; font-size: 12px; white-space: nowrap; }
+.pmocResIt b.ok { color: var(--verde); }
+.pmocResIt b.ruim { color: var(--vermelho); }
+
+/* Sete itens no menu do escritório (PMOC entrou na tarefa 15): no celular estreito ele rola. */
+@media (max-width: 600px) {
+  .menuBaixo { overflow-x: auto; justify-content: flex-start; }
+  .menuBaixo button { flex: 1 0 auto; }
+  .pmocApaCheck { margin-left: 8px; }
+}
+
+
+
+/* Excluir com avisos (App.excluirComAvisos) e "Sobre o sistema". */
+.exLista { margin: 8px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+.sobre { text-align: center; }
+.sobre .sobreLogo { display: flex; justify-content: center; margin: 4px 0 10px; }
+.sobre .linha { text-align: left; }
+#bConta { cursor: pointer; }

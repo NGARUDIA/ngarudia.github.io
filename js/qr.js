@@ -35,6 +35,8 @@ const Qr = (() => {
   // A tela 1 do protótipo: anel com os dias, selo, última e próxima.
   function resumo(r) {
     const dias = App.diasAte(r.proxima);
+    const ctx = App.ctx();
+    const logado = !!ctx;
     conteudo(
       '<div class="card centro">' +
         '<span class="selo info qrCod">' + App.esc(codigo) + '</span>' +
@@ -47,12 +49,19 @@ const Qr = (() => {
           '<div style="text-align:right"><span>Próxima</span><b>' + (r.proxima ? App.dataBR(r.proxima) : '—') + '</b></div>' +
         '</div>' +
       '</div>' +
-      '<button type="button" class="bt pri" id="bChamado">' + Icone.svg('chamados') + ' Abrir chamado para este aparelho</button>' +
-      '<button type="button" class="bt sec2" id="bEntrar">' + Icone.svg('entrar') + ' Entrar (cliente ou técnico)</button>' +
-      '<p class="qrNota">Página aberta pelo QR da etiqueta. Sem login, mostra só este resumo.</p>'
+      // Quem já está logado não abre chamado por esta página: volta para a área dele.
+      (logado ? '' : '<button type="button" class="bt pri" id="bChamado">' + Icone.svg('chamados') + ' Abrir chamado para este aparelho</button>') +
+      '<button type="button" class="bt ' + (logado ? 'pri' : 'sec2') + '" id="bEntrar">' +
+        Icone.svg(logado ? 'setaEsq' : 'entrar') + ' ' + (logado ? 'Voltar para a minha área' : 'Entrar') + '</button>' +
+      '<p class="qrNota">' + (logado
+        ? 'Este aparelho não está na sua conta. Este é o resumo público da etiqueta.'
+        : 'Página aberta pelo QR da etiqueta. Sem login, mostra só este resumo.') + '</p>'
     );
-    $('bChamado').addEventListener('click', formChamado);
-    $('bEntrar').addEventListener('click', () => { fechar(); Login.mostrarLogin(); });
+    if (!logado) $('bChamado').addEventListener('click', formChamado);
+    $('bEntrar').addEventListener('click', () => {
+      if (logado) { fechar(); Login.abrir(ctx); }
+      else { fechar(); Login.mostrarLogin(); }
+    });
   }
 
   function formChamado() {

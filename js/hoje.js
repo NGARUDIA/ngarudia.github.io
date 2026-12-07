@@ -12,6 +12,20 @@ const Hoje = (() => {
   let dados = null;       // { servicos, clientes, aparelhos }
   let veioDoCache = false;
   let erro = '';
+  let timerAtualizar = null;
+  let atualizando = false;
+
+  function horaAgora() {
+    const d = new Date();
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function marcaAtualizado() {
+    const x = elAtual && elAtual.querySelector('#hAtualizado');
+    if (x) x.textContent = 'Atualizado às ' + horaAgora();
+  }
+  function atualizadoHTML() {
+    return '<p class="atualizado" id="hAtualizado" aria-live="polite"></p>';
+  }
 
   // "Domingo, 6 de dezembro".
   function dataLonga() {
@@ -125,6 +139,7 @@ const Hoje = (() => {
 
     if (!dados) {
       elAtual.innerHTML = App.cabecalho('Hoje', dataLonga()) +
+        atualizadoHTML() +
         '<div class="card"><div class="msg err" role="alert">' + esc(erro || 'Não deu para buscar os serviços.') + '</div>' +
         '<p class="dica">Sem internet e sem o quadro guardado neste celular, não dá para abrir o dia.</p></div>' +
         '<button type="button" class="bt pri" id="hTentar">Tentar de novo</button>' +
@@ -141,6 +156,7 @@ const Hoje = (() => {
 
     elAtual.innerHTML =
       App.cabecalho(saudacao() + ', ' + nome, dataLonga()) +
+      atualizadoHTML() +
       (veioDoCache ? '<div class="msg info">Sem sinal: mostrando o último quadro guardado neste celular.</div>' : '') +
       (atual
         ? cartaoAgora(atual) +
@@ -189,6 +205,43 @@ const Hoje = (() => {
     ligarFila();
   }
 
+  // ---------- atualização sozinha (30 s e quando volta para a aba) ----------
+  async function atualizarSilencioso() {
+    if (!elAtual || !document.contains(elAtual)) return;
+    if (document.hidden || atualizando || !ctxAtual) return;
+    // Janela aberta por cima (ex.: abrir chamado) não pode perder o que foi digitado.
+    if (document.querySelector('.janelaFundo')) return;
+    atualizando = true;
+    try {
+      const d = await BD.agendaTecnico(ctxAtual.usuario.id);
+      if (!elAtual || !document.contains(elAtual)) return;
+      dados = d;
+      veioDoCache = false;
+      Fila.cacheSalvar('agenda_' + ctxAtual.usuario.id, dados);
+      desenhar();
+      marcaAtualizado();
+    } catch (e) {
+      // Sem sinal: continua o que está na tela; a próxima volta tenta de novo.
+    } finally {
+      atualizando = false;
+    }
+  }
+
+  function aoVoltarParaAba() {
+    if (document.visibilityState === 'visible') atualizarSilencioso();
+  }
+
+  function ligarAtualizacao() {
+    desligarAtualizacao();
+    timerAtualizar = setInterval(atualizarSilencioso, 30000);
+    document.addEventListener('visibilitychange', aoVoltarParaAba);
+  }
+
+  function desligarAtualizacao() {
+    if (timerAtualizar) { clearInterval(timerAtualizar); timerAtualizar = null; }
+    document.removeEventListener('visibilitychange', aoVoltarParaAba);
+  }
+
   async function abrir(el, ctx) {
     elAtual = el;
     ctxAtual = ctx;
@@ -206,7 +259,11 @@ const Hoje = (() => {
       if (guardado) { dados = guardado; veioDoCache = true; }
       else { dados = null; veioDoCache = false; erro = e.message || 'Não deu para buscar os serviços.'; }
     }
-    if (elAtual === el) desenhar();
+    if (elAtual === el) {
+      desenhar();
+      marcaAtualizado();
+      ligarAtualizacao();
+    }
   }
 
   // A fila muda (enviou, ficou sem sinal, deu erro): atualiza só o rodapé.
@@ -217,6 +274,6 @@ const Hoje = (() => {
     titulo: 'Hoje',
     pode: u => u.papel === 'tecnico',
     abrir: abrir,
-    fechar: () => { Fila.desligar(); elAtual = null; }
+    fechar: () => { desligarAtualizacao(); Fila.desligar(); elAtual = null; }
   });
 })();

@@ -1,8 +1,9 @@
 /* =====================================================================================
    clientes.js — a tela de clientes do escritório.
-   • Lista com busca e o cadastro curto: nome, telefone, endereço e plano (com valor).
-   • Ficha do cliente: dados, aparelhos (tipo vem da lista dos 11 tipos do sistema),
-     botão "Criar acesso" (usuário e senha provisória para o cliente) e as etiquetas.
+   • Lista com busca e o cadastro curto: nome, telefone e endereço.
+   • Ficha do cliente: dados, contrato/plano (mensal ou PMOC, com valor, datas, vencimento,
+     ART/TRT e aparelhos incluídos), aparelhos, "Criar acesso" e as etiquetas.
+   • O botão "Contrato" monta o documento A4 com as cláusulas de Configurações > Textos.
    O cliente nunca precisa de e-mail: o login é só o usuário (usuario@ng-ar.invalid).
    A conta de acesso é criada pelo ajudante (tarefa 07); enquanto ele não existe, o
    cadastro do acesso fica pronto e a tela avisa.
@@ -84,45 +85,47 @@ const Clientes = (() => {
   // ---------- cadastro curto do cliente ----------
   function formCliente(c) {
     const novo = !c;
-    const v = c || { nome: '', telefone: '', endereco: '', plano: 'nenhum', valor_plano: null };
+    const v = c || { nome: '', telefone: '', endereco: '', genero: '', pessoa: 'fisica', contato_local: '' };
     const j = App.janela(
       '<h2>' + (novo ? 'Novo cliente' : esc(c.nome)) + '</h2>' +
       '<label for="cNome">Nome</label><input id="cNome" value="' + esc(v.nome || '') + '">' +
+      '<div class="grid2">' +
+        '<div><label for="cPessoa">Pessoa</label><select id="cPessoa">' +
+          '<option value="fisica"' + (v.pessoa !== 'juridica' ? ' selected' : '') + '>Física (pessoa)</option>' +
+          '<option value="juridica"' + (v.pessoa === 'juridica' ? ' selected' : '') + '>Jurídica (empresa)</option>' +
+        '</select></div>' +
+        '<div id="cGeneroBox"><label for="cGenero">Gênero</label><select id="cGenero">' +
+          '<option value=""' + (!v.genero ? ' selected' : '') + '>Não informar</option>' +
+          '<option value="masculino"' + (v.genero === 'masculino' ? ' selected' : '') + '>Masculino (Sr.)</option>' +
+          '<option value="feminino"' + (v.genero === 'feminino' ? ' selected' : '') + '>Feminino (Sra.)</option>' +
+        '</select></div>' +
+      '</div>' +
+      '<div id="cContatoBox"><label for="cContato">Contato no local (quem recebe a equipe)</label>' +
+        '<input id="cContato" placeholder="Ex.: Maria" value="' + esc(v.contato_local || '') + '">' +
+        '<p class="dica" style="margin-top:4px">As mensagens e os documentos saúdam este contato, não a empresa.</p></div>' +
       '<label for="cTel">Telefone (WhatsApp)</label><input id="cTel" inputmode="tel" value="' + esc(v.telefone || '') + '">' +
       '<label for="cEnd">Endereço</label><input id="cEnd" value="' + esc(v.endereco || '') + '">' +
-      '<div class="grid2">' +
-        '<div><label for="cPlano">Plano</label><select id="cPlano">' +
-          Object.keys(PLANO).map(k => '<option value="' + k + '"' + (v.plano === k ? ' selected' : '') + '>' + esc(PLANO[k]) + '</option>').join('') +
-        '</select></div>' +
-        '<div><label for="cValor">Valor do plano (R$)</label><input id="cValor" inputmode="decimal" placeholder="0,00" value="' +
-          esc(v.valor_plano === null || v.valor_plano === undefined ? '' : String(v.valor_plano).replace('.', ',')) + '"></div>' +
-      '</div>' +
+      '<p class="dica">O plano (mensal ou PMOC), o valor, as datas e os aparelhos ficam em "Contrato", na ficha do cliente.</p>' +
       '<div class="msg hide" id="cMsg" role="alert"></div>' +
       '<button type="button" class="bt pri" id="cSalvar">Salvar</button>' +
       '<button type="button" class="bt sec2" id="cFechar">Cancelar</button>'
     );
-    const plano = j.el.querySelector('#cPlano');
-    const valor = j.el.querySelector('#cValor');
     const msg = j.el.querySelector('#cMsg');
-
-    function pintaValor() {
-      const sem = plano.value === 'nenhum';
-      valor.disabled = sem;
-      valor.style.opacity = sem ? .55 : 1;
-      if (sem) valor.value = '';
+    // Empresa: sem gênero, mas com o contato no local. Pessoa: o contrário.
+    const pessoaSel = j.el.querySelector('#cPessoa');
+    function pintaPessoa() {
+      const emp = pessoaSel.value === 'juridica';
+      j.el.querySelector('#cGeneroBox').classList.toggle('hide', emp);
+      j.el.querySelector('#cContatoBox').classList.toggle('hide', !emp);
     }
-    plano.addEventListener('change', pintaValor);
-    pintaValor();
+    pessoaSel.addEventListener('change', pintaPessoa);
+    pintaPessoa();
 
     j.el.querySelector('#cFechar').addEventListener('click', j.fechar);
 
     j.el.querySelector('#cSalvar').addEventListener('click', async () => {
       const nome = j.el.querySelector('#cNome').value.trim();
       if (nome.length < 2) { msg.textContent = 'Escreva o nome do cliente.'; msg.className = 'msg err'; return; }
-      const valorNum = App.numero(valor.value);
-      if (!valor.disabled && valor.value.trim() && (!isFinite(valorNum) || valorNum < 0)) {
-        msg.textContent = 'Confira o valor do plano.'; msg.className = 'msg err'; return;
-      }
       const b = j.el.querySelector('#cSalvar');
       b.disabled = true;
       try {
@@ -131,14 +134,117 @@ const Clientes = (() => {
           nome: nome,
           telefone: j.el.querySelector('#cTel').value,
           endereco: j.el.querySelector('#cEnd').value,
-          plano: plano.value,
-          valor_plano: valor.disabled || !valor.value.trim() ? null : valorNum
+          pessoa: pessoaSel.value,
+          genero: pessoaSel.value === 'juridica' ? '' : j.el.querySelector('#cGenero').value,
+          contato_local: pessoaSel.value === 'juridica' ? j.el.querySelector('#cContato').value : ''
         });
         j.fechar();
-        recadoDepois(novo ? 'Cliente cadastrado. Agora cadastre os aparelhos dele.' : 'Dados do cliente salvos.', 'ok');
+        recadoDepois(novo
+          ? 'Cliente cadastrado. Agora cadastre os aparelhos e defina o contrato.'
+          : 'Dados do cliente salvos.', 'ok');
         App.ir('clientes', { clienteId: salvo.id });
       } catch (e) {
         msg.textContent = e.message || 'Não deu para salvar o cliente.';
+        msg.className = 'msg err';
+        b.disabled = false;
+      }
+    });
+  }
+
+  // ---------- contrato (o plano do cliente) ----------
+  // É aqui que o escritório diz o tipo, o valor, as datas, o vencimento, a ART/TRT e
+  // quais aparelhos entram no plano. O documento A4 ("Contrato") sai da ficha.
+  function formContrato(c, aps) {
+    const v = c || {};
+    const noPlano = {};
+    (v.aparelhos_plano || []).forEach(id => { noPlano[id] = true; });
+    const lista = aps || [];
+    const j = App.janela(
+      '<h2>Contrato · ' + esc(v.nome || 'Cliente') + '</h2>' +
+      '<p class="dica" style="margin-top:0">O plano do cliente é o contrato. Sem plano, o cliente paga por serviço.</p>' +
+      '<label for="ctPlano">Plano</label><select id="ctPlano">' +
+        Object.keys(PLANO).map(k => '<option value="' + k + '"' + ((v.plano || 'nenhum') === k ? ' selected' : '') + '>' + esc(PLANO[k]) + '</option>').join('') +
+      '</select>' +
+      '<div id="ctDados">' +
+        '<div class="grid2">' +
+          '<div><label for="ctValor">Valor do plano (R$)</label><input id="ctValor" inputmode="decimal" placeholder="0,00" value="' +
+            esc(v.valor_plano === null || v.valor_plano === undefined ? '' : String(v.valor_plano).replace('.', ',')) + '"></div>' +
+          '<div><label for="ctDia">Dia do vencimento</label><input id="ctDia" inputmode="numeric" placeholder="10" value="' +
+            esc(v.dia_vencimento === null || v.dia_vencimento === undefined ? '' : v.dia_vencimento) + '"></div>' +
+        '</div>' +
+        '<div class="grid2">' +
+          '<div><label for="ctInicio">Início</label><input id="ctInicio" type="date" value="' + esc(String(v.contrato_inicio || '').slice(0, 10)) + '"></div>' +
+          '<div><label for="ctFim">Fim (vazio = sem prazo)</label><input id="ctFim" type="date" value="' + esc(String(v.contrato_fim || '').slice(0, 10)) + '"></div>' +
+        '</div>' +
+        '<label for="ctArt">ART / TRT</label><input id="ctArt" placeholder="Número da ART ou do TRT" value="' + esc(v.art_trt || '') + '">' +
+        '<label for="ctObs">Observações do contrato</label><textarea id="ctObs" rows="3">' + esc(v.contrato_obs || '') + '</textarea>' +
+        '<div class="rot">Aparelhos incluídos no plano</div>' +
+        (lista.length
+          ? lista.map(a => '<label class="cbLinha"><input type="checkbox" data-apa value="' + esc(a.id) + '"' + (noPlano[a.id] ? ' checked' : '') + '>' +
+              '<span><b>' + esc(a.codigo) + ' · ' + esc(a.tipo) + '</b>' + esc(a.local || 'Sem local') + '</span></label>').join('')
+          : '<p class="dica">Este cliente ainda não tem aparelho cadastrado. Cadastre os aparelhos primeiro.</p>') +
+        '<p class="dica">No PMOC, só os aparelhos marcados entram no plano e nos documentos.</p>' +
+      '</div>' +
+      '<div class="msg hide" id="ctMsg" role="alert"></div>' +
+      '<button type="button" class="bt pri" id="ctSalvar">Salvar contrato</button>' +
+      '<button type="button" class="bt sec2" id="ctFechar">Cancelar</button>'
+    );
+
+    const plano = j.el.querySelector('#ctPlano');
+    const valor = j.el.querySelector('#ctValor');
+    const dia = j.el.querySelector('#ctDia');
+    const ini = j.el.querySelector('#ctInicio');
+    const fim = j.el.querySelector('#ctFim');
+    const art = j.el.querySelector('#ctArt');
+    const obs = j.el.querySelector('#ctObs');
+    const dados = j.el.querySelector('#ctDados');
+    const msg = j.el.querySelector('#ctMsg');
+
+    function pinta() {
+      const sem = plano.value === 'nenhum';
+      dados.style.opacity = sem ? .55 : 1;
+      [valor, dia, ini, fim, art, obs].forEach(x => { x.disabled = sem; });
+      j.el.querySelectorAll('[data-apa]').forEach(x => { x.disabled = sem; });
+    }
+    plano.addEventListener('change', pinta);
+    pinta();
+    j.el.querySelector('#ctFechar').addEventListener('click', j.fechar);
+
+    j.el.querySelector('#ctSalvar').addEventListener('click', async () => {
+      const p = plano.value;
+      const sem = p === 'nenhum';
+      const valorNum = App.numero(valor.value);
+      const diaNum = App.numero(dia.value);
+      if (!sem && valor.value.trim() && (!isFinite(valorNum) || valorNum < 0)) {
+        msg.textContent = 'Confira o valor do plano.'; msg.className = 'msg err'; return;
+      }
+      if (!sem && dia.value.trim() && (!isFinite(diaNum) || diaNum < 1 || diaNum > 31 || Math.round(diaNum) !== diaNum)) {
+        msg.textContent = 'O dia do vencimento vai de 1 a 31.'; msg.className = 'msg err'; return;
+      }
+      if (!sem && ini.value && fim.value && fim.value < ini.value) {
+        msg.textContent = 'O fim do contrato não pode ser antes do início.'; msg.className = 'msg err'; return;
+      }
+      const escolhidos = Array.from(j.el.querySelectorAll('[data-apa]'))
+        .filter(x => x.checked).map(x => x.value);
+      const b = j.el.querySelector('#ctSalvar');
+      b.disabled = true;
+      try {
+        await BD.contratoSalvar({
+          id: c.id,
+          plano: p,
+          valor_plano: valor.value.trim() ? valorNum : null,
+          contrato_inicio: ini.value || null,
+          contrato_fim: fim.value || null,
+          dia_vencimento: dia.value.trim() ? Math.round(diaNum) : null,
+          art_trt: art.value,
+          contrato_obs: obs.value,
+          aparelhos_plano: sem ? [] : escolhidos
+        });
+        j.fechar();
+        recadoDepois(sem ? 'O cliente está sem plano.' : 'Contrato salvo.', 'ok');
+        App.ir('clientes', { clienteId: c.id });
+      } catch (e) {
+        msg.textContent = e.message || 'Não deu para salvar o contrato.';
         msg.className = 'msg err';
         b.disabled = false;
       }
@@ -309,6 +415,32 @@ const Clientes = (() => {
       (pronto || !BD.ajudanteLigado ? '' : '<button type="button" class="bt sec2" id="bCriarConta">Criar a conta</button>');
   }
 
+  function linhaInfo(rotulo, valor) {
+    return '<div class="linha"><div class="cresce"><b>' + esc(rotulo) + '</b><span>' + esc(valor || '—') + '</span></div></div>';
+  }
+
+  // O bloco do contrato na ficha: o mesmo plano do cliente, só que por extenso.
+  function planoHTML(c, aps) {
+    const plano = c.plano || 'nenhum';
+    if (plano === 'nenhum') {
+      return '<div class="card"><div class="linha"><span class="filaIco" aria-hidden="true">' + Icone.svg('documento') + '</span>' +
+        '<div class="cresce"><b>Sem plano</b><span>O cliente paga por serviço. Toque em "Editar contrato" para criar um plano mensal ou PMOC.</span></div></div></div>';
+    }
+    const incluidos = (aps || []).filter(a => (c.aparelhos_plano || []).indexOf(a.id) >= 0);
+    return '<div class="card">' +
+      linhaInfo('Plano', PLANO[plano] || plano) +
+      linhaInfo('Valor', c.valor_plano !== null && c.valor_plano !== undefined ? App.dinheiro(c.valor_plano) + (/PMOC|mensal/i.test(plano) ? ' por mês' : '') : '') +
+      linhaInfo('Início', c.contrato_inicio ? App.dataBR(c.contrato_inicio) : '') +
+      linhaInfo('Fim', c.contrato_fim ? App.dataBR(c.contrato_fim) : 'sem prazo') +
+      linhaInfo('Vencimento', c.dia_vencimento ? 'todo dia ' + c.dia_vencimento : '') +
+      linhaInfo('ART / TRT', c.art_trt || '') +
+      linhaInfo('Aparelhos no plano', incluidos.length
+        ? incluidos.length + ' · ' + incluidos.map(a => a.codigo).join(', ')
+        : 'nenhum marcado ainda') +
+      (c.contrato_obs ? linhaInfo('Observações', c.contrato_obs) : '') +
+    '</div>';
+  }
+
   async function ficha(el, id) {
     el.innerHTML = App.cabecalho('Cliente', 'Buscando…') +
       '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('clientes') + '</div><p>Buscando o cliente…</p></div>';
@@ -326,16 +458,23 @@ const Clientes = (() => {
     el.innerHTML =
       App.cabecalho(c.nome, 'Cliente') +
       '<div class="card">' +
-        '<div class="linha"><div class="cresce"><b>Telefone</b><span>' + esc(c.telefone || '—') + '</span></div></div>' +
-        '<div class="linha"><div class="cresce"><b>Endereço</b><span>' + esc(c.endereco || '—') + '</span></div></div>' +
-        '<div class="linha"><div class="cresce"><b>Plano</b><span>' +
-          esc(PLANO[c.plano] || c.plano) +
-          (c.valor_plano !== null && c.valor_plano !== undefined
-            ? ' · ' + App.dinheiro(c.valor_plano)
-            : '') +
-        '</span></div></div>' +
+        linhaInfo('Telefone', c.telefone) +
+        linhaInfo('Endereço', c.endereco) +
+        linhaInfo('Pessoa', c.pessoa === 'juridica' ? 'Jurídica (empresa)' : 'Física') +
+        (c.pessoa === 'juridica'
+          ? linhaInfo('Contato no local', c.contato_local)
+          : linhaInfo('Tratamento', c.genero === 'masculino' ? 'Sr.' : c.genero === 'feminino' ? 'Sra.' : 'não informado')) +
       '</div>' +
       '<button type="button" class="bt sec2" id="bEditar">Editar dados do cliente</button>' +
+      '<div class="rot">Contrato / plano</div>' +
+      planoHTML(c, aps) +
+      '<button type="button" class="bt sec2" id="bContrato">Editar contrato</button>' +
+      (c.plano !== 'nenhum' && c.plano
+        ? '<button type="button" class="bt sec2" id="bDocContrato">' + Icone.svg('documento') + ' Contrato (imprimir ou salvar em PDF)</button>'
+        : '') +
+      (c.plano === 'PMOC'
+        ? '<button type="button" class="bt sec2" id="bPmoc">' + Icone.svg('checagem') + ' Abrir PMOC</button>'
+        : '') +
       '<div class="rot">Aparelhos (' + aps.length + ')</div>' +
       (aps.length
         ? '<div class="card lista">' + aps.map(linhaAparelho).join('') + '</div>'
@@ -346,6 +485,9 @@ const Clientes = (() => {
       '<div class="rot">Etiquetas</div>' +
       '<button type="button" class="bt sec2" id="bEtiquetas">' + Icone.svg('etiqueta') + ' Imprimir etiquetas</button>' +
       '<p class="dica centro">A4 com o QR, o código, o logo e o telefone da NG.</p>' +
+      '<div class="rot">Excluir</div>' +
+      '<button type="button" class="bt sec2" id="bExcluirCli">Excluir este cliente</button>' +
+      '<p class="dica centro">Antes de excluir, o sistema mostra o que usa este cliente.</p>' +
       '<button type="button" class="bt sec2" id="bVoltar">Voltar para a lista</button>' +
       '<div id="mCliente" class="msg hide" role="alert"></div>';
 
@@ -357,8 +499,31 @@ const Clientes = (() => {
     }));
 
     el.querySelector('#bVoltar').addEventListener('click', () => App.ir('clientes'));
+    el.querySelector('#bExcluirCli').addEventListener('click', () => App.excluirComAvisos({
+      titulo: 'Excluir cliente', nome: c.nome, tabela: 'clientes', id: c.id,
+      excluir: () => BD.clienteExcluir(c.id),
+      depois: () => App.ir('clientes')
+    }));
     el.querySelector('#bEditar').addEventListener('click', () => formCliente(c));
     el.querySelector('#bNovoApa').addEventListener('click', () => formAparelho(c.id));
+    el.querySelector('#bContrato').addEventListener('click', () => formContrato(c, aps));
+
+    const bDocContrato = el.querySelector('#bDocContrato');
+    if (bDocContrato) bDocContrato.addEventListener('click', async () => {
+      m.className = 'msg hide';
+      bDocContrato.disabled = true;
+      try {
+        await Docs.verContrato(c.id);
+      } catch (e) {
+        m.textContent = e.message || 'Não deu para montar o contrato.';
+        m.className = 'msg err';
+      } finally {
+        bDocContrato.disabled = false;
+      }
+    });
+
+    const bPmoc = el.querySelector('#bPmoc');
+    if (bPmoc) bPmoc.addEventListener('click', () => App.ir('pmoc', { clienteId: c.id }));
 
     const bAcesso = el.querySelector('#bAcesso');
     if (bAcesso) bAcesso.addEventListener('click', () => criarAcesso(c, bAcesso));

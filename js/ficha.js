@@ -64,11 +64,22 @@ const Ficha = (() => {
         ? '<button type="button" class="bt pri" id="bEtiquetas">' + Icone.svg('etiqueta') + ' Imprimir etiquetas</button>' +
           '<p class="dica centro">Imprime as etiquetas de todos os aparelhos deste cliente, em A4.</p>'
         : '') +
+      (escritorio
+        ? '<button type="button" class="bt sec2" id="bExcluirApa">Excluir este aparelho</button>'
+        : '') +
       '<button type="button" class="bt sec2" id="bVoltar">Voltar</button>' +
       '<div id="mFicha" class="msg hide" role="alert"></div>';
 
     const bVoltar = el.querySelector('#bVoltar');
     if (bVoltar) bVoltar.addEventListener('click', () => App.ir(App.destinoDe(ctx.usuario.papel)));
+
+    const bExcluir = el.querySelector('#bExcluirApa');
+    if (bExcluir) bExcluir.addEventListener('click', () => App.excluirComAvisos({
+      titulo: 'Excluir aparelho', nome: a.tipo + ' · ' + a.codigo + ' · ' + a.cliente,
+      tabela: 'aparelhos', id: a.id,
+      excluir: () => BD.aparelhoExcluir(a.id),
+      depois: () => App.ir('clientes', { clienteId: a.cliente_id })
+    }));
 
     const bLigar = el.querySelector('#bLigarEtiqueta');
     if (bLigar) {
@@ -134,6 +145,9 @@ const Ficha = (() => {
     }
 
     if (!a) {
+      // Cliente logado que abriu o QR de um aparelho que não é dele: mostra o mesmo
+      // resumo público da etiqueta (nunca a ficha de outro cliente).
+      if (ctx.usuario.papel === 'cliente') { Qr.abrir(codigo); return; }
       el.innerHTML = App.cabecalho('Etiqueta ' + codigo, 'NG Ar Condicionado') +
         '<div class="card centro"><h2>Aparelho não encontrado</h2>' +
         '<p class="dica">Confira se o código da etiqueta está certo. Se o aparelho é de outro cliente, ele não aparece aqui.</p></div>' +

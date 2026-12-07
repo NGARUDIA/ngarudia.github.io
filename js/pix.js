@@ -128,29 +128,15 @@ const Pix = (() => {
   }
 
   // ---------- janela "Cobrar no PIX" ----------
-  function primeiroNome(nome) {
-    return String(nome || '').trim().split(/\s+/)[0] || '';
-  }
-
-  // "55" + DDD + número, como o link do wa.me pede. Vazio quando não há telefone.
-  function zapNumero(tel) {
-    let d = String(tel || '').replace(/\D/g, '');
-    if (!d) return '';
-    if (d.length <= 11) d = '55' + d;
-    return d;
-  }
-
+  // A mensagem do WhatsApp (saudação, tratamento e assinatura) fica em js/mensagens.js.
   function mensagem(dados) {
-    const nome = primeiroNome(dados && dados.contato && dados.contato.nome);
-    const empresaNome = (dados && dados.empresa) || 'NG Ar Condicionado';
-    const descricao = String((dados && dados.descricao) || 'o serviço').trim();
-    const valor = App.dinheiro(dados && dados.valor);
-    // Sem o sexo no cadastro, "Sr(a)." não erra o tratamento de ninguém.
-    const ola = nome ? 'Olá, Sr(a). ' + nome + '!' : 'Olá!';
-    return ola + ' Segue o PIX da ' + empresaNome + ' referente a ' + descricao +
-      ', no valor de ' + valor + '.\n\n' +
-      'PIX copia e cola:\n' + dados.payload + '\n\n' +
-      'Qualquer dúvida, é só chamar.';
+    return Mensagens.texto('cobranca', {
+      cliente: dados && dados.contato,
+      empresa: { nome: (dados && dados.empresa) || 'NG Ar Condicionado' },
+      descricao: dados && dados.descricao,
+      valor: Number(dados && dados.valor),
+      payload: dados && dados.payload
+    });
   }
 
   async function copiar(texto) {
@@ -207,8 +193,8 @@ const Pix = (() => {
       valor: valor,
       payload: pl
     });
-    const num = zapNumero(contato && contato.telefone);
-    const zap = 'https://wa.me/' + (num || '') + '?text=' + encodeURIComponent(texto);
+    const num = Mensagens.numero(contato && contato.telefone);
+    const zap = Mensagens.link(contato && contato.telefone, texto);
 
     const j = App.janela(
       '<h2>Cobrar no PIX</h2>' +

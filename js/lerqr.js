@@ -19,6 +19,8 @@ const LerQr = (() => {
   }
 
   async function achou(codigo) {
+    const ctx = App.ctx();
+    const papel = ctx && ctx.usuario ? ctx.usuario.papel : '';
     msg('Lendo a etiqueta ' + codigo + '…', 'info');
     let r = null;
     try {
@@ -32,13 +34,28 @@ const LerQr = (() => {
       return;
     }
     if (r.livre) {
+      // Só o escritório e o técnico ligam etiqueta. O cliente vê o mesmo recado público.
+      if (papel === 'cliente') { Qr.abrir(codigo); return; }
       msg('Etiqueta livre: escolha o aparelho.', 'info');
       Etiquetas.ligar(codigo, {
         aoFim: () => { if (el && document.contains(el)) msg('Etiqueta ' + codigo + ' ligada.', 'ok'); }
       });
       return;
     }
-    // Já tem aparelho: abre a ficha completa (o endereço também muda para #a/…).
+
+    if (papel === 'cliente') {
+      // O cliente só abre a ficha completa se o aparelho for dele. Se for de outro,
+      // vê o mesmo resumo da página pública (a RLS é que decide: aqui vem null).
+      let meu = null;
+      try { meu = await BD.aparelhoPorCodigo(codigo); }
+      catch (e) { meu = null; }
+      if (meu) { App.ir('aparelho', { codigo: codigo }); return; }
+      msg('Este aparelho não está na sua conta. Mostrando o resumo público.', 'info');
+      Qr.abrir(codigo);
+      return;
+    }
+
+    // Escritório e técnico: abre a ficha completa (o endereço também muda para #a/…).
     msg('Abrindo a ficha do aparelho…', 'info');
     App.ir('aparelho', { codigo: codigo });
   }
@@ -68,13 +85,18 @@ const LerQr = (() => {
 
   function abrir(elNovo) {
     el = elNovo;
+    const ctx = App.ctx();
+    const cliente = !!(ctx && ctx.usuario && ctx.usuario.papel === 'cliente');
     el.innerHTML =
       App.cabecalho('Ler QR', 'Etiqueta do aparelho') +
       '<div class="card">' +
         '<div class="card vazio" style="padding:26px 8px">' +
           '<div class="vazioIco" aria-hidden="true">' + Icone.svg('camera') + '</div>' +
-          '<p>Aponte a câmera para o QR da etiqueta. A ficha abre sozinha.</p>' +
-          '<p class="dica">Se a etiqueta estiver em branco (da cartela), o sistema pergunta a qual aparelho ela pertence.</p>' +
+          (cliente
+            ? '<p>Aponte a câmera para o QR da etiqueta. Se o aparelho for seu, a ficha abre sozinha.</p>' +
+              '<p class="dica">Se não for seu, aparece o mesmo resumo público da etiqueta.</p>'
+            : '<p>Aponte a câmera para o QR da etiqueta. A ficha abre sozinha.</p>' +
+              '<p class="dica">Se a etiqueta estiver em branco (da cartela), o sistema pergunta a qual aparelho ela pertence.</p>') +
         '</div>' +
         '<div id="qrMsg" class="msg info">Abrindo a câmera…</div>' +
       '</div>' +
@@ -99,7 +121,7 @@ const LerQr = (() => {
   App.registrar({
     id: 'qr',
     titulo: 'Ler QR',
-    pode: u => u.papel === 'tecnico' || u.papel === 'escritorio',
+    pode: u => u.papel === 'tecnico' || u.papel === 'escritorio' || u.papel === 'cliente',
     abrir: abrir,
     fechar: fechar
   });

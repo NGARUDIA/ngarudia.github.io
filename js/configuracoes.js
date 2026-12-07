@@ -26,6 +26,13 @@ const Configuracoes = (() => {
     ['foto', 'Foto']
   ];
   const PERIODOS = ['Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'];
+  // "Vale para" das cláusulas, como no sistema antigo (Clausulas.gs).
+  const VALE_PARA = [
+    ['Todos', 'Todos os contratos'],
+    ['Serviço único', 'Serviço único'],
+    ['Contínuo', 'Contínuo (mensal, PMOC…)'],
+    ['PMOC', 'Só PMOC']
+  ];
 
   let elAtual = null;
   let aba = 'empresa';
@@ -210,6 +217,11 @@ const Configuracoes = (() => {
           '<div>' + campoEmp('Cidade do PIX', 'pix_cidade', e.pix_cidade, 'text', 'Ex.: UBERLANDIA (o QR Code não aceita acento).') + '</div>' +
           '<div>' + campoEmp('WhatsApp do contador', 'whatsapp_contador', e.whatsapp_contador, 'tel', 'Só números com DDD.') + '</div>' +
         '</div>' +
+        '<div class="grid2">' +
+          '<div>' + campoEmp('Cidade (recibo e documentos)', 'cidade', e.cidade || 'Uberlândia', 'text', 'Sai no recibo: "Uberlândia, 7 de dezembro de 2026".') + '</div>' +
+          '<div>' + campoEmp('Responsável técnico', 'responsavel_tecnico', e.responsavel_tecnico, 'text', 'Assina o relatório.') + '</div>' +
+        '</div>' +
+        campoEmp('Registro do responsável técnico (CFT/CREA)', 'registro_rt', e.registro_rt, 'text', 'Aparece embaixo do nome no relatório.') +
         '<label>Validade do orçamento</label>' +
         '<button type="button" class="cfgValidade" id="cfgValidade">' + n + ' dias ' + Icone.svg('baixo') + '</button>' +
         '<p class="dica">Toque para escolher na roleta. Vale para os próximos orçamentos.</p>' +
@@ -733,21 +745,23 @@ const Configuracoes = (() => {
     await recarregarChecklists();
   }
 
-  async function excluirItem(m) {
+  // Mostra o que usa o item antes de excluir (função o_que_depende, tarefa 17).
+  function excluirItem(m) {
     if (!m) return;
-    try {
-      const r = await BD.checklistItemExcluir(m.id);
-      if (r && r.desativado) {
-        m.ativo = false;
-        status('Este item já foi respondido, por isso ficou inativo (o histórico é mantido).', 'ok');
-      } else {
-        dados.modelos = dados.modelos.filter(x => x.id !== m.id);
-        status('Item excluído.', 'ok');
-      }
-      renderChecklists();
-    } catch (e) {
-      status(e.message || 'Não deu para excluir o item.', 'err');
-    }
+    App.excluirComAvisos({
+      titulo: 'Excluir item do checklist', nome: m.item, tabela: 'modelos', id: m.id,
+      excluir: async () => {
+        const r = await BD.checklistItemExcluir(m.id);
+        if (r && r.desativado) {
+          m.ativo = false;
+          status('Este item já foi respondido, por isso ficou inativo (o histórico é mantido).', 'ok');
+        } else {
+          dados.modelos = dados.modelos.filter(x => x.id !== m.id);
+          status('Item excluído.', 'ok');
+        }
+      },
+      depois: renderChecklists
+    });
   }
 
   function formNovoTipo() {
@@ -844,24 +858,46 @@ const Configuracoes = (() => {
   }
 
   // ---------- PREÇOS ----------
+  // O filtro não vai para o banco: é só para a pessoa achar mais rápido na lista.
+  let filtroPreco = 'todos';
+
   function renderPrecos() {
     const corpo = corpoEl();
+    const todos = dados.precos || [];
+    const lista = todos.filter(p => filtroPreco === 'todos' || (p.tipo === 'material' ? 'material' : 'servico') === filtroPreco);
+    const conta = t => todos.filter(p => (p.tipo === 'material' ? 'material' : 'servico') === t).length;
+
     corpo.innerHTML =
       '<p class="dica">Estes valores aparecem como sugestão quando o escritório monta o orçamento no quadro: ' +
-        'ao digitar o nome, a lista aparece e o toque preenche a descrição e o valor.</p>' +
-      '<div class="card" id="cfgPrecos">' +
-        (dados.precos.length
-          ? dados.precos.map(precoHTML).join('')
-          : '<p class="dica">Nenhum preço ainda. Toque em "+ Adicionar preço".</p>') +
+        'ao digitar o nome, a lista aparece e o toque preenche a descrição, o tipo, a unidade e o valor. ' +
+        'No material, a quantidade multiplica pelo valor.</p>' +
+      '<div class="cfgTipos cfgFiltroPreco">' +
+        '<button type="button" data-filtro="todos" class="' + (filtroPreco === 'todos' ? 'on' : '') + '">Todos (' + todos.length + ')</button>' +
+        '<button type="button" data-filtro="servico" class="' + (filtroPreco === 'servico' ? 'on' : '') + '">Serviços (' + conta('servico') + ')</button>' +
+        '<button type="button" data-filtro="material" class="' + (filtroPreco === 'material' ? 'on' : '') + '">Materiais (' + conta('material') + ')</button>' +
       '</div>' +
-      '<button type="button" class="bt sec2" id="cfgPrecoNovo">+ Adicionar preço</button>';
+      '<div class="card" id="cfgPrecos">' +
+        (lista.length
+          ? lista.map(precoHTML).join('')
+          : '<p class="dica">' + (todos.length
+              ? 'Nada neste filtro.'
+              : 'Nenhum preço ainda. Toque em "+ Adicionar preço".') + '</p>') +
+      '</div>' +
+      '<button type="button" class="bt sec2" id="cfgPrecoNovo">+ Adicionar preço ou material</button>';
+
+    corpo.querySelectorAll('[data-filtro]').forEach(b => b.addEventListener('click', () => {
+      filtroPreco = b.dataset.filtro;
+      renderPrecos();
+    }));
 
     const caixa = corpo.querySelector('#cfgPrecos');
     caixa.querySelectorAll('.cfgPreco').forEach((linha, i) => {
-      const p = dados.precos[i];
+      const p = lista[i];
       if (!p) return;
       const nome = linha.querySelector('.cfgPrecoNome');
       const valor = linha.querySelector('.cfgPrecoValor');
+      const tipo = linha.querySelector('.cfgPrecoTipo');
+      const unidade = linha.querySelector('.cfgPrecoUnidade');
       nome.addEventListener('input', () => {
         p.servico = nome.value;
         status('Salvando…', 'ok');
@@ -877,12 +913,25 @@ const Configuracoes = (() => {
         status('Salvando…', 'ok');
         agenda('preco' + (p.id || 'novo' + i), () => salvarPreco(p));
       });
+      tipo.addEventListener('change', () => {
+        p.tipo = tipo.value === 'material' ? 'material' : 'servico';
+        status('Salvando…', 'ok');
+        agenda('preco' + (p.id || 'novo' + i), () => salvarPreco(p));
+      });
+      unidade.addEventListener('input', () => {
+        p.unidade = unidade.value.trim() || 'un';
+        status('Salvando…', 'ok');
+        agenda('preco' + (p.id || 'novo' + i), () => salvarPreco(p));
+      });
       linha.querySelector('[data-excluir]').addEventListener('click', () => excluirPreco(p));
     });
 
     corpo.querySelector('#cfgPrecoNovo').addEventListener('click', () => {
       const maior = dados.precos.reduce((t, p) => Math.max(t, Number(p.ordem) || 0), 0);
-      dados.precos.push({ id: null, servico: '', valor: 0, ordem: maior + 10 });
+      dados.precos.push({
+        id: null, servico: '', valor: 0, ordem: maior + 10,
+        tipo: filtroPreco === 'material' ? 'material' : 'servico', unidade: 'un'
+      });
       renderPrecos();
       const campos = corpoEl().querySelectorAll('.cfgPrecoNome');
       const ultimo = campos[campos.length - 1];
@@ -890,11 +939,21 @@ const Configuracoes = (() => {
     });
   }
 
-  function precoHTML(p) {
-    return '<div class="cfgPreco">' +
-      '<input class="cfgPrecoNome" value="' + esc(p.servico || '') + '" placeholder="Serviço (ex.: Higienização de split)">' +
-      '<input class="cfgPrecoValor" inputmode="decimal" value="' + esc(numeroTexto(p.valor)) + '" placeholder="0,00" aria-label="Valor">' +
-      '<button type="button" class="itemX" data-excluir="' + esc(p.id || '') + '" title="Excluir preço">' + Icone.svg('fechar') + '</button>' +
+  function precoHTML(p, i) {
+    const tipo = p.tipo === 'material' ? 'material' : 'servico';
+    return '<div class="cfgPreco"' + (p.id ? '' : ' data-novo="1"') + '>' +
+      '<div class="cfgPrecoLinha">' +
+        '<input class="cfgPrecoNome" value="' + esc(p.servico || '') + '" placeholder="Nome (ex.: Higienização de split)" aria-label="Nome do preço">' +
+        '<input class="cfgPrecoValor" inputmode="decimal" value="' + esc(numeroTexto(p.valor)) + '" placeholder="0,00" aria-label="Valor">' +
+      '</div>' +
+      '<div class="cfgPrecoLinha cfgPrecoBaixo">' +
+        '<select class="cfgPrecoTipo" aria-label="Tipo">' +
+          '<option value="servico"' + (tipo === 'servico' ? ' selected' : '') + '>Serviço</option>' +
+          '<option value="material"' + (tipo === 'material' ? ' selected' : '') + '>Material</option>' +
+        '</select>' +
+        '<input class="cfgPrecoUnidade" value="' + esc(p.unidade || 'un') + '" placeholder="un" aria-label="Unidade (un, m, kg…)" maxlength="12">' +
+        '<button type="button" class="itemX" data-excluir="' + esc(p.id || '') + '" title="Excluir preço">' + Icone.svg('fechar') + '</button>' +
+      '</div>' +
     '</div>';
   }
 
@@ -902,15 +961,21 @@ const Configuracoes = (() => {
     if (!p) return;
     const nome = String(p.servico || '').trim();
     if (nome.length < 2) {
-      if (p.id) status('O nome do serviço precisa de pelo menos 2 letras.', 'err');
+      if (p.id) status('O nome do preço precisa de pelo menos 2 letras.', 'err');
       else status('', 'ok');
       return;
     }
     try {
-      const r = await BD.precoSalvar({ id: p.id, servico: nome, valor: p.valor, ordem: p.ordem });
+      const r = await BD.precoSalvar({
+        id: p.id, servico: nome, valor: p.valor, ordem: p.ordem,
+        tipo: p.tipo === 'material' ? 'material' : 'servico',
+        unidade: String(p.unidade || 'un').trim() || 'un'
+      });
       if (!p.id) p.id = r.id;
       p.servico = nome;
       status('Salvo.', 'ok');
+      // O quadro usa a mesma lista: pede para ele buscar de novo na próxima atualização.
+      if (typeof Quadro !== 'undefined' && Quadro.recarregarPrecos) Quadro.recarregarPrecos();
     } catch (e) {
       status(e.message || 'Não deu para salvar o preço.', 'err');
     }
@@ -923,14 +988,15 @@ const Configuracoes = (() => {
       renderPrecos();
       return;
     }
-    try {
-      await BD.precoExcluir(p.id);
-      dados.precos = dados.precos.filter(x => x !== p);
-      renderPrecos();
-      status('Preço excluído.', 'ok');
-    } catch (e) {
-      status(e.message || 'Não deu para excluir o preço.', 'err');
-    }
+    App.excluirComAvisos({
+      titulo: 'Excluir preço', nome: p.servico, tabela: 'precos', id: p.id,
+      excluir: async () => {
+        await BD.precoExcluir(p.id);
+        dados.precos = dados.precos.filter(x => x !== p);
+        status('Preço excluído.', 'ok');
+      },
+      depois: renderPrecos
+    });
   }
 
   // ---------- TEXTOS ----------
@@ -938,12 +1004,16 @@ const Configuracoes = (() => {
     const e = dados.empresa || {};
     const corpo = corpoEl();
     corpo.innerHTML =
-      '<label for="txtRodape">Rodapé dos documentos</label>' +
-      '<textarea id="txtRodape" data-emp="rodape">' + esc(e.rodape || '') + '</textarea>' +
-      '<p class="dica">Sai no pé do relatório, do orçamento e do recibo.</p>' +
+      '<div class="card">' +
+        '<label for="txtRodape">Rodapé dos documentos</label>' +
+        '<textarea id="txtRodape" data-emp="rodape">' + esc(e.rodape || '') + '</textarea>' +
+        '<p class="dica">Sai no pé do relatório, do orçamento e do recibo.</p>' +
+      '</div>' +
       '<div class="rot">Cláusulas do contrato</div>' +
-      '<p class="dica">No texto você pode usar <b>{CLIENTE}</b>, <b>{VALOR}</b> e <b>{INICIO}</b>. ' +
-        'Os outros campos do modelo antigo também continuam valendo.</p>' +
+      '<p class="dica">No texto você pode usar <b>{CLIENTE}</b>, <b>{VALOR}</b>, <b>{INICIO}</b> e os outros campos do ' +
+        'modelo antigo ({VALOR_EXTENSO}, {PERIODO}, {DIA_VENCIMENTO}, {FIM}, {ATE}, {ART}, {RESPONSAVEL_TECNICO}…). ' +
+        'O <b>{SERVICOS}</b> coloca a lista dos aparelhos do plano. Em "Vale para" escolha se ela sai no serviço único, ' +
+        'no contrato contínuo (mensal/PMOC), só no PMOC ou em todos.</p>' +
       '<div id="cfgClausulas">' +
         (dados.clausulas.length
           ? dados.clausulas.map(clausulaHTML).join('')
@@ -966,6 +1036,7 @@ const Configuracoes = (() => {
       const titulo = bloco.querySelector('.cfgClausulaTitulo');
       const texto = bloco.querySelector('.cfgClausulaTexto');
       const ativo = bloco.querySelector('.cfgClausulaAtivo');
+      const vale = bloco.querySelector('.cfgClausulaVale');
       titulo.addEventListener('input', () => {
         c.titulo = titulo.value;
         status('Salvando…', 'ok');
@@ -981,14 +1052,22 @@ const Configuracoes = (() => {
         bloco.classList.toggle('cfgOff', !c.ativo);
         salvarClausula(c);
       });
+      if (vale) vale.addEventListener('change', () => {
+        c.vale_para = vale.value;
+        status('Salvando…', 'ok');
+        salvarClausula(c);
+      });
       bloco.querySelector('[data-sobe]').addEventListener('click', () => moverClausula(c, -1));
       bloco.querySelector('[data-desce]').addEventListener('click', () => moverClausula(c, 1));
       bloco.querySelector('[data-excluir]').addEventListener('click', () => {
-        confirmar('Excluir cláusula', 'Excluir "' + c.titulo + '"? Não tem volta.', 'Excluir', async () => {
-          await BD.clausulaExcluir(c.id);
-          dados.clausulas = dados.clausulas.filter(x => x !== c);
-          renderTextos();
-          status('Cláusula excluída.', 'ok');
+        App.excluirComAvisos({
+          titulo: 'Excluir cláusula', nome: c.titulo, tabela: 'clausulas', id: c.id,
+          excluir: async () => {
+            await BD.clausulaExcluir(c.id);
+            dados.clausulas = dados.clausulas.filter(x => x !== c);
+            status('Cláusula excluída.', 'ok');
+          },
+          depois: renderTextos
         });
       });
     });
@@ -1000,6 +1079,9 @@ const Configuracoes = (() => {
     return '<div class="card cfgClausula ' + (c.ativo ? '' : 'cfgOff') + '" data-id="' + esc(c.id) + '">' +
       '<div class="cfgClausulaTopo">' +
         '<input class="cfgClausulaTitulo" value="' + esc(c.titulo || '') + '" placeholder="Título da cláusula">' +
+        '<label class="cfgMini">Vale para' +
+          '<select class="cfgClausulaVale">' + opcoes(VALE_PARA, c.vale_para || 'Todos') + '</select>' +
+        '</label>' +
         '<label class="cfgAtivo"><input type="checkbox" class="cfgClausulaAtivo"' + (c.ativo ? ' checked' : '') + '> Ativo</label>' +
         '<span class="cfgSetasHorizontal">' +
           '<button type="button" class="cfgSeta" data-sobe title="Subir">' + Icone.svg('cima') + '</button>' +
@@ -1019,7 +1101,10 @@ const Configuracoes = (() => {
       return;
     }
     try {
-      await BD.clausulaSalvar({ id: c.id, ordem: c.ordem, titulo: titulo, texto: texto, ativo: c.ativo });
+      await BD.clausulaSalvar({
+        id: c.id, ordem: c.ordem, titulo: titulo, texto: texto, ativo: c.ativo,
+        vale_para: c.vale_para || 'Todos'
+      });
       c.titulo = titulo;
       c.texto = texto;
       status('Salvo.', 'ok');
@@ -1062,6 +1147,7 @@ const Configuracoes = (() => {
     const j = App.janela(
       '<h2>Nova cláusula</h2>' +
       '<label for="claTitulo">Título</label><input id="claTitulo" placeholder="Ex.: Da garantia">' +
+      '<label for="claVale">Vale para</label><select id="claVale">' + opcoes(VALE_PARA, 'Todos') + '</select>' +
       '<label for="claTexto">Texto</label><textarea id="claTexto" rows="5" placeholder="No texto pode usar {CLIENTE}, {VALOR} e {INICIO}."></textarea>' +
       '<div class="msg hide" id="claMsg" role="alert"></div>' +
       '<button type="button" class="bt pri" id="claSalvar">Criar cláusula</button>' +
@@ -1072,6 +1158,7 @@ const Configuracoes = (() => {
     j.el.querySelector('#claSalvar').addEventListener('click', async () => {
       const titulo = j.el.querySelector('#claTitulo').value.trim();
       const texto = j.el.querySelector('#claTexto').value.trim();
+      const vale = j.el.querySelector('#claVale').value;
       if (titulo.length < 2 || texto.length < 3) {
         msg.textContent = 'Escreva o título e o texto da cláusula.';
         msg.className = 'msg err';
@@ -1080,8 +1167,8 @@ const Configuracoes = (() => {
       const b = j.el.querySelector('#claSalvar');
       b.disabled = true;
       try {
-        const r = await BD.clausulaSalvar({ ordem: maior + 10, titulo: titulo, texto: texto, ativo: true });
-        dados.clausulas.push({ id: r.id, ordem: maior + 10, titulo: titulo, texto: texto, ativo: true });
+        const r = await BD.clausulaSalvar({ ordem: maior + 10, titulo: titulo, texto: texto, ativo: true, vale_para: vale });
+        dados.clausulas.push({ id: r.id, ordem: maior + 10, titulo: titulo, texto: texto, ativo: true, vale_para: vale });
         j.fechar();
         renderTextos();
         status('Cláusula criada.', 'ok');

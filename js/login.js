@@ -5,10 +5,10 @@
 
    Endereços (sem build, só o que vem depois do #):
      #            → site da NG (a frente)
-     #entrar      → login da equipe (escritório e técnico)
-     #cliente     → login do cliente (com o recado "Use o usuário e a senha que a NG te passou")
+     #entrar      → login (escritório, técnico e cliente)
+     #cliente     → o mesmo login (o endereço antigo continua funcionando)
      #a/NG-0001   → página pública do QR, como sempre
-   Quem já está logado e abre o endereço cai direto na tela dele; "Ver o site" fica no menu.
+   Quem já está logado e abre o endereço cai direto na tela dele; "Ver o site" fica no menu e no topo.
    ===================================================================================== */
 const Login = (() => {
   const $ = id => document.getElementById(id);
@@ -71,6 +71,7 @@ const Login = (() => {
     $('telaQr').classList.add('hide');
     $('telaLogin').classList.add('hide');
     $('telaApp').classList.remove('hide');
+    Marca.modo(document.querySelector('.cmTopo'), 'intro'); // o logo do topo "sopra" ao entrar
     App.abrir(c);
   }
 
@@ -92,15 +93,14 @@ const Login = (() => {
 
     const titulo = $('loginTitulo');
     if (cliente || tipo === 'equipe') {
-      titulo.textContent = cliente ? 'Área do cliente' : 'Área da equipe';
+      // Um login só para todos: a pessoa cai na área dela pelo papel do cadastro.
+      titulo.textContent = 'Entrar';
       titulo.classList.remove('hide');
     } else {
       titulo.textContent = '';
       titulo.classList.add('hide');
     }
-    $('loginDica').textContent = cliente
-      ? 'Use o usuário e a senha que a NG te passou.'
-      : 'Esqueceu a senha? Fale com o escritório.';
+    $('loginDica').textContent = 'Use o usuário e a senha que a NG te passou.';
 
     msg(m || '', tipoMsg);
     Marca.modo($('marcaLogin'), 'intro');
@@ -128,7 +128,16 @@ const Login = (() => {
     if (!ctx || Site.visivel()) Site.abrir();
   }
 
+  // Tira a tela de carregamento (ela só aparece quando há sessão guardada).
+  function fimCarregando() { const c = $('carregando'); if (c) c.classList.add('sumir'); }
+
   async function iniciar() {
+    // Plano B: se algo demorar demais, a tela de carregamento nunca prende a pessoa.
+    setTimeout(fimCarregando, 8000);
+    try { await iniciar2(); } finally { fimCarregando(); }
+  }
+
+  async function iniciar2() {
     Marca.desenhar();
     Tema.pinta();
     $('versao').textContent = 'versão ' + CFG.VERSAO;

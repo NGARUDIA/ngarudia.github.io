@@ -17,6 +17,7 @@ const App = (() => {
       { id: 'quadro', titulo: 'Quadro', ico: 'quadro' },
       { id: 'clientes', titulo: 'Clientes', ico: 'clientes' },
       { id: 'aparelhos', titulo: 'Aparelhos', ico: 'aparelhos' },
+      { id: 'pmoc', titulo: 'PMOC', ico: 'checagem' },
       { id: 'dinheiro', titulo: 'Dinheiro', ico: 'dinheiro' },
       { id: 'config', titulo: 'Configurações', ico: 'config' }
     ],
@@ -30,7 +31,8 @@ const App = (() => {
       { id: 'inicio', titulo: 'Início', ico: 'inicio' },
       { id: 'cli-aparelhos', titulo: 'Aparelhos', ico: 'aparelhos' },
       { id: 'cli-chamados', titulo: 'Chamados', ico: 'chamados' },
-      { id: 'cli-documentos', titulo: 'Documentos', ico: 'documentos' }
+      { id: 'cli-documentos', titulo: 'Documentos', ico: 'documentos' },
+      { id: 'qr', titulo: 'Ler QR', ico: 'qr' }
     ]
   };
 
@@ -74,11 +76,12 @@ const App = (() => {
   }
 
   // Selo de situação: sempre cor + palavra (nunca só a cor).
+  // O ponto é um desenho do CSS, não um emoji (que muda de forma e de cor em cada celular).
   function selo(situacao) {
     const s = String(situacao || '');
     const c = s === 'atrasado' ? 'ruim' : s === 'vence logo' ? 'atencao' : 'ok';
     const texto = s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Sem data';
-    return '<span class="selo ' + c + '">● ' + esc(texto) + '</span>';
+    return '<span class="selo ' + c + '"><span class="pontoSelo" aria-hidden="true"></span>' + esc(texto) + '</span>';
   }
 
   // Anel com os dias para a próxima manutenção (ou quantos dias já passaram).
@@ -142,6 +145,93 @@ const App = (() => {
     return { el: corpo, fechar };
   }
 
+  // ---------- Excluir com avisos (tarefa 17) ----------
+  // Antes de excluir, pergunta ao banco o que usa o registro (função o_que_depende), mostra a lista
+  // e só oferece "Excluir" quando pode. Quando não pode, explica o porquê e não apaga nada.
+  // opcoes: { titulo, nome, tabela, id, rotulo?, excluir: async () => …, depois?: () => … }
+  async function excluirComAvisos(opcoes) {
+    const o = opcoes || {};
+    const j = janela('<h2>' + esc(o.titulo || 'Excluir') + '</h2><p>Conferindo o que usa "' + esc(o.nome || 'este registro') + '"…</p>');
+    let r;
+    try {
+      r = await BD.oQueDepende(o.tabela, o.id);
+    } catch (e) {
+      j.el.innerHTML = '<h2>' + esc(o.titulo || 'Excluir') + '</h2>' +
+        '<div class="msg err" role="alert">' + esc(e.message || 'Não deu para conferir o que usa este registro.') + '</div>' +
+        '<button type="button" class="bt sec2" id="exFechar">Fechar</button>';
+      j.el.querySelector('#exFechar').addEventListener('click', j.fechar);
+      return;
+    }
+    const avisos = (r && r.avisos) || [];
+    const pode = !!(r && r.pode);
+    j.el.innerHTML = '<h2>' + esc(o.titulo || 'Excluir') + '</h2>' +
+      '<p>' + esc(o.nome || '') + '</p>' +
+      (avisos.length
+        ? '<div class="card"><b>O que usa isso</b><ul class="exLista">' + avisos.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul></div>'
+        : '') +
+      (pode
+        ? '<p>' + (avisos.length ? 'Quer excluir mesmo assim?' : 'Nada usa isso. Excluir? Não tem volta.') + '</p>'
+        : '<div class="msg err" role="alert">' + esc((r && r.bloqueio) || 'Não dá para excluir.') + '</div>') +
+      '<div class="msg hide" id="exMsg" role="alert"></div>' +
+      '<div class="etapaBt">' +
+        '<button type="button" class="bt sec2" id="exNao">' + (pode ? 'Cancelar' : 'Entendi') + '</button>' +
+        (pode ? '<button type="button" class="bt pri" id="exSim">' + esc(o.rotulo || 'Excluir') + '</button>' : '') +
+      '</div>';
+    j.el.querySelector('#exNao').addEventListener('click', j.fechar);
+    const sim = j.el.querySelector('#exSim');
+    if (sim) sim.addEventListener('click', async () => {
+      sim.disabled = true;
+      try {
+        await o.excluir();
+        j.fechar();
+        if (o.depois) o.depois();
+      } catch (e) {
+        const m = j.el.querySelector('#exMsg');
+        m.textContent = e.message || 'Não deu para excluir.';
+        m.className = 'msg err';
+        sim.disabled = false;
+      }
+    });
+  }
+
+  // ---------- Sobre o sistema (tarefa 17) ----------
+  // Abre ao tocar no nome da pessoa, no alto da tela: versão, empresa e o contato de quem fez o sistema.
+  async function sobre() {
+    const j = janela('<div class="sobre"><h2>Sobre o sistema</h2><p>Carregando…</p></div>');
+    let e = null;
+    try { e = await BD.empresa(); } catch (x) { e = null; }
+    const dev = CFG.DESENVOLVEDOR || {};
+    const zap = String(dev.whatsapp || '').replace(/D/g, '');
+    const linha = (r, v) => v ? '<div class="linha"><div class="cresce"><b>' + esc(r) + '</b><span>' + esc(v) + '</span></div></div>' : '';
+    j.el.innerHTML = '<div class="sobre">' +
+      '<div class="sobreLogo"><span class="ng-logo" data-marca data-txt="1" style="--size:.8"></span></div>' +
+      '<h2>Sistema NG</h2>' +
+      '<div class="card">' +
+        linha('Versão', CFG.VERSAO) +
+        linha('Empresa', (e && e.nome) || 'NG Ar Condicionado') +
+        linha('CNPJ', e && e.cnpj) +
+        linha('Telefone', e && (e.telefone || e.whatsapp)) +
+        linha('Desenvolvedor', dev.nome) +
+        linha('Contato do desenvolvedor', dev.whatsapp) +
+      '</div>' +
+      (zap ? '<a class="bt sec2" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/' +
+        esc(zap.length <= 11 ? '55' + zap : zap) + '">Chamar o desenvolvedor no WhatsApp</a>' : '') +
+      '<button type="button" class="bt sec2" id="sbFechar">Fechar</button></div>';
+    if (typeof Marca !== 'undefined') Marca.desenhar(j.el);
+    j.el.querySelector('#sbFechar').addEventListener('click', j.fechar);
+  }
+
+  function ligarSobre() {
+    const b = $('bConta');
+    if (!b || b.dataset.pronto) return;
+    b.setAttribute('role', 'button');
+    b.setAttribute('tabindex', '0');
+    b.title = 'Sobre o sistema';
+    b.addEventListener('click', sobre);
+    b.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); sobre(); } });
+    b.dataset.pronto = '1';
+  }
+
   function abrir(c) {
     fecharVista();
     ctx = c;
@@ -149,6 +239,8 @@ const App = (() => {
     $('quem').textContent = u.nome || u.usuario;
     $('quemP').textContent = PAPEL[u.papel] || u.papel;
     $('quemIni').textContent = iniciais(u.nome);
+    ligarVerSiteTopo();
+    ligarSobre();
     desenhaMenu();
     // Entrou por uma etiqueta? Vai direto para a ficha completa do aparelho.
     const codigo = codigoDoHash();
@@ -167,6 +259,17 @@ const App = (() => {
       if (b.dataset.site) return verSite();
       ir(b.dataset.v);
     }));
+  }
+
+  // "Ver o site" no cabeçalho (não só no menu): sempre à vista para quem está logado.
+  function ligarVerSiteTopo() {
+    const b = $('bSiteTopo');
+    if (!b || b.dataset.pronto) return;
+    b.innerHTML = Icone.svg('globo') + '<span class="hbtnTxt">Ver o site</span>';
+    b.title = 'Ver o site';
+    b.setAttribute('aria-label', 'Ver o site');
+    b.addEventListener('click', verSite);
+    b.dataset.pronto = '1';
   }
 
   function itemDe(id) {
@@ -362,7 +465,7 @@ const App = (() => {
 
   return {
     registrar, abrir, ir, parar, verSite, esc, cabecalho, vazio, destinoDe,
-    codigoDoHash, dataBR, diasAte, selo, anel, dinheiro, numero, normaliza, janela, roleta,
+    codigoDoHash, dataBR, diasAte, selo, anel, dinheiro, numero, normaliza, janela, roleta, excluirComAvisos,
     ctx: () => ctx
   };
 })();

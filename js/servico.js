@@ -34,6 +34,7 @@ const Servico = (() => {
   let erro = '';
   let pedindoFoto = null;        // { aparelho, item } do "Não OK"
   let aviso = '';                // recado no pé da tela (ex.: foto não abriu)
+  let verTodos = false;          // no PMOC, mostra também os itens que não vencem no mês
 
   function chave(ap, it) { return String(ap.id) + '|' + String(it.id); }
   function chaveId(apId, itemId) { return String(apId) + '|' + String(itemId); }
@@ -236,7 +237,7 @@ const Servico = (() => {
       PASSOS.map((p, i) => '<span class="' + (i < idx ? 'f' : i === idx ? 'on' : '') + '"></span>').join('') +
       '</div>' +
       '<div class="passoTxt">' + PASSOS.map((p, i) =>
-        (i === idx ? '<b>' + esc(p.nome) + '</b>' : esc(p.nome)) + (i < idx ? ' ✓' : '')
+        (i === idx ? '<b>' + esc(p.nome) + '</b>' : esc(p.nome)) + (i < idx ? ' ' + Icone.svg('check') : '')
       ).join(' · ') + '</div>';
   }
 
@@ -304,6 +305,19 @@ const Servico = (() => {
   }
 
   // ---------- passo 2: checklist ----------
+  // Cliente com plano PMOC: o banco já diz, item por item, se ele vence no mês do serviço.
+  // A tela mostra só os que vencem (o "Ver todos" traz o resto, sem perder a resposta).
+  function ehPmoc() {
+    const cli = (dados && dados.cliente) || {};
+    return /pmoc/i.test(String(cli.plano || '')) && !!cli.contrato_inicio;
+  }
+
+  function itensVisiveis(ap) {
+    const itens = (ap && ap.itens) || [];
+    if (!ehPmoc() || verTodos) return itens;
+    return itens.filter(it => it.vence !== false);
+  }
+
   function fotoHTML(ap, it, r) {
     const src = r.foto_local || r.foto_url;
     return '<div class="ckFoto">' +
@@ -360,7 +374,10 @@ const Servico = (() => {
     if (apAtual >= aps.length) apAtual = 0;
     const ap = aps[apAtual];
     let grupo = null;
-    const itens = (ap.itens || []).map(it => {
+    const todos = (ap.itens || []);
+    const mostrar = itensVisiveis(ap);
+    const foraDoMes = todos.length - mostrar.length;
+    const itens = mostrar.map(it => {
       const h = itemHTML(ap, it, grupo);
       grupo = it.grupo;
       return h;
@@ -374,8 +391,18 @@ const Servico = (() => {
       '<div class="card" style="padding-top:6px">' +
         '<div class="rot" style="margin-top:8px">' + esc(ap.codigo) + ' · ' + esc(ap.tipo) +
           (ap.local ? ' · ' + esc(ap.local) : '') + '</div>' +
-        (ap.modelo_checklist ? '<p class="dica" style="margin-top:0">Checklist do modelo ' + esc(ap.modelo_checklist) + ' · ' + (ap.itens || []).length + ' itens.</p>' : '') +
-        (itens || '<p class="dica">O modelo deste tipo não tem itens.</p>') +
+        (ap.modelo_checklist ? '<p class="dica" style="margin-top:0">Checklist do modelo ' + esc(ap.modelo_checklist) + ' · ' +
+          (ehPmoc() ? (verTodos ? todos.length + ' itens no total' : mostrar.length + ' itens deste mês') : todos.length + ' itens') + '.</p>' : '') +
+        (ehPmoc()
+          ? '<div class="msg info" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+              '<span class="cresce">' + (verTodos
+                ? 'Mostrando todos os itens do checklist.'
+                : 'Mostrando só os itens que vencem neste mês (PMOC).') + '</span>' +
+              '<button type="button" class="miniBt" id="sVerTodos">' +
+                (verTodos ? 'Mostrar só os do mês' : 'Ver todos' + (foraDoMes ? ' (' + foraDoMes + ')' : '')) + '</button>' +
+            '</div>'
+          : '') +
+        (itens || '<p class="dica">Nenhum item vence neste mês para este aparelho.</p>') +
       '</div>';
   }
 
@@ -436,7 +463,7 @@ const Servico = (() => {
   // ---------- passo 5: concluir ----------
   function resumoChecklist() {
     let total = 0, feitos = 0;
-    (dados.aparelhos || []).forEach(a => (a.itens || []).forEach(it => {
+    (dados.aparelhos || []).forEach(a => itensVisiveis(a).forEach(it => {
       total++;
       const r = respostas[chave(a, it)];
       if (r && (r.resposta || r.numero !== null && r.numero !== '' || r.texto || r.foto_url || r.foto_local)) feitos++;
@@ -494,15 +521,15 @@ const Servico = (() => {
         '<button type="button" class="bt sec2" id="sVoltarHoje">Voltar para Hoje</button>';
     }
     if (passo === 'checklist') {
-      return '<button type="button" class="bt pri" id="sProximo">Próximo: fotos →</button>' +
+      return '<button type="button" class="bt pri" id="sProximo">Próximo: fotos ' + Icone.svg('seta') + '</button>' +
         '<button type="button" class="bt sec2" id="sVoltar">Voltar</button>';
     }
     if (passo === 'fotos') {
-      return '<button type="button" class="bt pri" id="sProximo">Próximo: assinatura →</button>' +
+      return '<button type="button" class="bt pri" id="sProximo">Próximo: assinatura ' + Icone.svg('seta') + '</button>' +
         '<button type="button" class="bt sec2" id="sVoltar">Voltar</button>';
     }
     if (passo === 'assinatura') {
-      return '<button type="button" class="bt pri" id="sProximo">Próximo: concluir →</button>' +
+      return '<button type="button" class="bt pri" id="sProximo">Próximo: concluir ' + Icone.svg('seta') + '</button>' +
         '<button type="button" class="bt sec2" id="sVoltar">Voltar</button>';
     }
     return '<button type="button" class="bt pri" id="sConcluir">' + Icone.svg('check') + ' Concluir serviço</button>' +
@@ -593,6 +620,7 @@ const Servico = (() => {
       salvarRascunho();
       desenhar();
     }));
+    on('#sVerTodos', 'click', () => { verTodos = !verTodos; desenhar(); });
     el.querySelectorAll('[data-ck]').forEach(b => b.addEventListener('click', () => marcar(b.dataset.ck, b.dataset.v)));
     el.querySelectorAll('[data-foto]').forEach(b => b.addEventListener('click', () => {
       const [apId, itemId] = b.dataset.foto.split('|');
@@ -880,6 +908,7 @@ const Servico = (() => {
     apAtual = 0;
     assinou = false;
     pedindoFoto = null;
+    verTodos = false;
 
     el.innerHTML = App.cabecalho('Serviço', 'Buscando…') +
       '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('servicos') + '</div><p>Buscando o serviço…</p></div>';
