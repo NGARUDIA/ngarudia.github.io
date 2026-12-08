@@ -1,11 +1,12 @@
 /* =====================================================================================
-   inicio.js — a tela inicial do cliente (tarefa 06).
+   inicio.js — a tela inicial do cliente (tarefas 06 e 21).
    Mostra, de cima para baixo:
      • o resumo dos aparelhos (quantos em dia, vencendo ou atrasados);
-     • os chamados abertos, cada um com a linha do tempo das etapas;
-     • os orçamentos esperando aprovação (um toque aprova);
-     • os relatórios recentes em PDF (abre o link do Drive).
-   O botão + abre um chamado escolhendo o aparelho.
+     • "Para aprovar": os orçamentos esperando o "sim" (um toque aprova ou cancela);
+     • "Seus serviços": todos, do mais novo para o mais velho, com filtro por data e
+       os documentos de cada serviço (relatório/orçamento e os links do Drive);
+     • o botão + para abrir um chamado.
+   A tela se atualiza sozinha para o cliente ver o serviço virar "em campo".
    A RLS do banco garante que o cliente só vê o que é dele.
    ===================================================================================== */
 const Inicio = (() => {
@@ -17,11 +18,15 @@ const Inicio = (() => {
     { id: 'em_campo',  nome: 'Em campo' },
     { id: 'concluido', nome: 'Concluído' }
   ];
-  const ABERTOS = ['pedido', 'agendado', 'em_campo'];
-  const COR = { pedido: 'ruim', orcamento: 'atencao', agendado: 'info', em_campo: 'atencao', concluido: 'ok', pago: 'ok' };
-  const NOME = { pedido: 'Pedido', orcamento: 'Orçamento', agendado: 'Agendado', em_campo: 'Em campo', concluido: 'Concluído', pago: 'Pago' };
+  const COR = { pedido: 'ruim', orcamento: 'atencao', agendado: 'info', em_campo: 'atencao', concluido: 'ok', pago: 'ok', cancelado: 'cinza' };
+  const NOME = { pedido: 'Pedido', orcamento: 'Orçamento', agendado: 'Agendado', em_campo: 'Em campo', concluido: 'Concluído', pago: 'Pago', cancelado: 'Cancelado' };
 
   let dados = null;   // { cliente, aparelhos, servicos, documentos }
+  let elAtual = null;
+  let ctxAtual = null;
+  let dataFiltro = '';        // campo data de "Seus serviços" (vazio = todos)
+  let timerAtualizar = null;
+  let atualizando = false;
   const esc = App.esc;
 
   // Posição da etapa na linha do tempo. "Pago" fica no fim (serviço já concluído).
@@ -58,10 +63,12 @@ const Inicio = (() => {
     }
     if (s.etapa === 'em_campo') return 'O técnico já está no local.';
     if (s.etapa === 'concluido') {
-      return 'Serviço concluído' + (s.data ? ' em ' + App.dataBR(s.data) : '') + '. O relatório aparece em Documentos.';
+      return 'Serviço concluído' + (s.data ? ' em ' + App.dataBR(s.data) : '') + '. O relatório está no cartão.';
     }
     if (s.etapa === 'pago') return 'Serviço concluído e pago.';
-    return '';
+    if (s.etapa === 'cancelado') {
+      return 'Serviço cancelado' + (s.cancelado_motivo ? ': ' + s.cancelado_motivo : '.');
+    }    return '';
   }
 
   function resumoAparelhos(lista) {
@@ -80,13 +87,32 @@ const Inicio = (() => {
     };
   }
 
-  function servicoDe(id) {
-    return (dados.servicos || []).find(s => s.id === id) || null;
+  // Os documentos guardados daquele serviço (PDFs e fotos do Drive).
+  function documentosDoServico(s) {
+    return ((dados && dados.documentos) || []).filter(d => d.servico_id === s.id);
   }
 
-  function dataDoDocumento(d) {
-    const s = servicoDe(d.servico_id);
-    return App.dataBR((s && s.data) || d.criado_em);
+  // Cada serviço mostra os documentos dele: o que a tela monta na hora (relatório/orçamento)
+  // e os links que já existirem (Drive).
+  function documentosHTML(s) {
+    const links = documentosDoServico(s);
+    const botoes = [];
+    if (s.etapa === 'concluido' || s.etapa === 'pago') {
+      botoes.push('<button type="button" class="miniBt" data-doc="relatorio" data-id="' + esc(s.id) + '">' +
+        Icone.svg('documento') + ' Ver relatório</button>');
+    }
+    if (s.etapa === 'orcamento') {
+      botoes.push('<button type="button" class="miniBt" data-doc="orcamento" data-id="' + esc(s.id) + '">' +
+        Icone.svg('documento') + ' Ver orçamento</button>');
+    }
+    if (!botoes.length && !links.length) return '';
+    return '<div class="docsSrv">' +
+      (botoes.length ? '<div class="etapaBt">' + botoes.join('') + '</div>' : '') +
+      links.map(d => '<a class="listaBt" href="' + esc(d.url) + '" target="_blank" rel="noopener">' +
+        '<span class="cresce"><b>' + esc(d.nome || d.tipo) + '</b>' +
+          '<span>' + esc(App.dataBR(d.criado_em)) + '</span></span>' +
+        '<span class="seta" aria-hidden="true">' + Icone.svg('baixar') + '</span></a>').join('') +
+    '</div>';
   }
 
   // Um orçamento esperando o "sim" do cliente.
@@ -107,35 +133,35 @@ const Inicio = (() => {
         : '<p class="dica">O escritório explicou o serviço por telefone. Aprove para começar.</p>') +
       '<div class="msg hide" role="alert"></div>' +
       '<button type="button" class="bt pri" data-aprovar="' + esc(s.id) + '">Aprovar este orçamento</button>' +
+      '<button type="button" class="miniBt" data-doc="orcamento" data-id="' + esc(s.id) + '">' + Icone.svg('documento') + ' Ver orçamento</button>' +
+      '<div class="etapaBt">' +
+        '<button type="button" class="miniBt" data-share="' + esc(s.acompanhar || '') + '">Compartilhar andamento</button>' +
+        '<button type="button" class="miniBt" data-cancelar="' + esc(s.id) + '">Cancelar pedido</button>' +
+      '</div>' +
     '</div>';
   }
 
-  // Um serviço em andamento (ou já concluído), com a linha do tempo.
+  // Um serviço em andamento (ou já concluído/cancelado), com a linha do tempo e os documentos.
   function servicoHTML(s, lista) {
     const aps = aparelhosTexto(s.aparelhos, lista);
     if (s.etapa === 'orcamento') return orcamentoHTML(s, aps);
+    const cancelado = s.etapa === 'cancelado';
     return '<div class="card">' +
       '<div class="linha">' +
         '<div class="cresce"><b>' + esc(s.descricao || 'Chamado') + '</b>' +
           '<span>' + esc(aps || 'Sem aparelho informado') + (s.data ? ' · ' + App.dataBR(s.data) : '') + '</span></div>' +
         seloEtapa(s.etapa) +
       '</div>' +
-      timeline(s.etapa) +
+      (cancelado ? '' : timeline(s.etapa)) +
       '<p class="recado">' + esc(recado(s)) + '</p>' +
+      documentosHTML(s) +
+      (s.etapa === 'pedido'
+        ? '<button type="button" class="miniBt" data-cancelar="' + esc(s.id) + '">Cancelar pedido</button>'
+        : '') +
+      (!cancelado && s.acompanhar
+        ? '<button type="button" class="miniBt" data-share="' + esc(s.acompanhar) + '">Compartilhar andamento</button>'
+        : '') +
     '</div>';
-  }
-
-  function relatoriosHTML(lista) {
-    if (!lista.length) {
-      return '<div class="card"><p class="dica">Quando um serviço for concluído, o relatório em PDF aparece aqui.</p></div>';
-    }
-    return '<div class="card lista">' + lista.map(d =>
-      '<a class="listaBt" href="' + esc(d.url) + '" target="_blank" rel="noopener">' +
-        '<span class="icone info" aria-hidden="true">' + Icone.svg('documento') + '</span>' +
-        '<span class="cresce"><b>' + esc(d.nome) + '</b>' +
-          '<span>' + esc([(servicoDe(d.servico_id) || {}).descricao, dataDoDocumento(d)].filter(Boolean).join(' · ')) + '</span></span>' +
-        '<span class="seta" aria-hidden="true">' + Icone.svg('baixar') + '</span>' +
-      '</a>').join('') + '</div>';
   }
 
   function aviso(el, txt, tipo) {
@@ -146,13 +172,27 @@ const Inicio = (() => {
   }
 
   // ---------- a tela ----------
+  // A data que identifica o serviço no filtro: a marcada ou, sem ela, a de criação.
+  function dataDoServico(s) {
+    return String(s.data || s.criado_em || '').slice(0, 10);
+  }
+
+  function servicosFiltrados() {
+    let lista = (dados.servicos || []).slice();
+    // O orçamento aparece em "Para aprovar" (com o botão de aprovar). Aqui ficam os outros,
+    // para o cliente não ver o mesmo cartão duas vezes.
+    lista = lista.filter(s => s.etapa !== 'orcamento');
+    if (dataFiltro) lista = lista.filter(s => dataDoServico(s) === dataFiltro);
+    // Do mais novo para o mais antigo.
+    return lista.sort((a, b) => String(dataDoServico(b)).localeCompare(String(dataDoServico(a))));
+  }
+
   function desenhar(el, ctx) {
     const cliente = dados.cliente || { nome: ctx.usuario.nome };
     const aps = dados.aparelhos || [];
     const resumo = resumoAparelhos(aps);
-    const abertos = (dados.servicos || []).filter(s => ABERTOS.indexOf(s.etapa) >= 0);
     const orcamentos = (dados.servicos || []).filter(s => s.etapa === 'orcamento');
-    const relatorios = (dados.documentos || []).filter(d => d.tipo === 'relatorio').slice(0, 3);
+    const servicos = servicosFiltrados();
 
     el.innerHTML =
       App.cabecalho(cliente.nome || 'Olá', 'Área do cliente') +
@@ -165,18 +205,22 @@ const Inicio = (() => {
           '<span class="seta" aria-hidden="true">' + Icone.svg('seta') + '</span>' +
         '</div>' +
       '</button>' +
-      '<div class="rot">Seu chamado</div>' +
-      (abertos.length
-        ? abertos.map(s => servicoHTML(s, aps)).join('')
-        : '<div class="card"><p class="dica">Nenhum chamado aberto agora. Toque no + para abrir um.</p></div>') +
       (orcamentos.length
         ? '<div class="rot">Para aprovar</div>' + orcamentos.map(s => orcamentoHTML(s, aparelhosTexto(s.aparelhos, aps))).join('')
         : '') +
-      '<div class="rot">Relatórios recentes</div>' +
-      relatoriosHTML(relatorios) +
+      '<div class="rot">Seus serviços</div>' +
+      '<div class="busca"><input id="iData" type="date" value="' + esc(dataFiltro) + '" aria-label="Achar serviço pela data"></div>' +
+      (servicos.length
+        ? servicos.map(s => servicoHTML(s, aps)).join('')
+        : '<div class="card"><p class="dica">Nenhum serviço' + (dataFiltro ? ' nesta data' : '') +
+          '. Toque no + para abrir um.</p></div>') +
       '<button type="button" class="fab" id="iNovo" aria-label="Abrir chamado" title="Abrir chamado">' + Icone.svg('mais') + '</button>';
 
     el.querySelector('#bAparelhos').addEventListener('click', () => App.ir('cli-aparelhos'));
+    el.querySelector('#iData').addEventListener('change', ev => {
+      dataFiltro = ev.target.value || '';
+      desenhar(el, ctx);
+    });
     el.querySelector('#iNovo').addEventListener('click', () =>
       novoChamado(ctx, aps, txt => recarregar(el, ctx, txt)));
     ligarAprovar(el, ctx, txt => recarregar(el, ctx, txt));
@@ -193,13 +237,52 @@ const Inicio = (() => {
     }
   }
 
+  // ---------- atualização sozinha (30 s e quando volta para a aba) ----------
+  // O serviço vira "em campo" no banco: sem isso, o cliente só veria ao recarregar a página.
+  async function atualizarSilencioso() {
+    if (!elAtual || !document.contains(elAtual)) return;
+    if (document.hidden || atualizando || !ctxAtual) return;
+    // Janela aberta por cima (aprovar, chamado novo) não pode perder o que foi digitado.
+    if (document.querySelector('.janelaFundo')) return;
+    atualizando = true;
+    try {
+      const d = await BD.clienteArea(ctxAtual.usuario.cliente_id);
+      if (!elAtual || !document.contains(elAtual)) return;
+      dados = d;
+      desenhar(elAtual, ctxAtual);
+    } catch (e) {
+      // Sem sinal: continua o que está na tela; a próxima volta tenta de novo.
+    } finally {
+      atualizando = false;
+    }
+  }
+
+  function aoVoltarParaAba() {
+    if (document.visibilityState === 'visible') atualizarSilencioso();
+  }
+
+  function ligarAtualizacao() {
+    desligarAtualizacao();
+    timerAtualizar = setInterval(atualizarSilencioso, 30000);
+    document.addEventListener('visibilitychange', aoVoltarParaAba);
+  }
+
+  function desligarAtualizacao() {
+    if (timerAtualizar) { clearInterval(timerAtualizar); timerAtualizar = null; }
+    document.removeEventListener('visibilitychange', aoVoltarParaAba);
+  }
+
   async function abrir(el, ctx) {
+    elAtual = el;
+    ctxAtual = ctx;
     dados = null;
+    desligarAtualizacao();
     el.innerHTML = App.cabecalho('Área do cliente', 'Carregando…') +
       '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('inicio') + '</div><p>Buscando os seus dados…</p></div>';
     try {
       dados = await BD.clienteArea(ctx.usuario.cliente_id);
       desenhar(el, ctx);
+      ligarAtualizacao();
     } catch (e) {
       el.innerHTML = App.cabecalho('Área do cliente', 'NG Ar Condicionado') +
         '<div class="card"><div class="msg err" role="alert">' + esc(e.message || 'Não deu para abrir a sua área.') + '</div></div>' +
@@ -208,7 +291,7 @@ const Inicio = (() => {
     }
   }
 
-  // ---------- aprovar (usado também pela tela de Chamados) ----------
+  // ---------- aprovar, cancelar e abrir documentos (usado também pela tela de Chamados) ----------
   function ligarAprovar(el, ctx, recarregarTela) {
     el.querySelectorAll('[data-aprovar]').forEach(b => {
       b.addEventListener('click', async () => {
@@ -225,6 +308,64 @@ const Inicio = (() => {
           if (m) { m.className = 'msg err'; m.textContent = e.message || 'Não deu para aprovar agora.'; }
           b.disabled = false;
           b.textContent = antes;
+        }
+      });
+    });
+
+    // Cancelar pedido: só pedido/orçamento (o banco também confere). Confirma antes.
+    el.querySelectorAll('[data-cancelar]').forEach(b => {
+      b.addEventListener('click', () => {
+        const j = App.janela(
+          '<h2>Cancelar pedido</h2>' +
+          '<p>Quer cancelar este pedido? Se já tiver dúvida, fale com o escritório da NG antes.</p>' +
+          '<div class="etapaBt">' +
+            '<button type="button" class="bt sec2" id="cNao">Voltar</button>' +
+            '<button type="button" class="bt pri" id="cSim">Cancelar pedido</button>' +
+          '</div>'
+        );
+        j.el.querySelector('#cNao').addEventListener('click', j.fechar);
+        j.el.querySelector('#cSim').addEventListener('click', async () => {
+          const sim = j.el.querySelector('#cSim');
+          sim.disabled = true;
+          try {
+            await App.ocupado(BD.servicoCancelar(b.dataset.cancelar, ''), 'Cancelando…');
+            j.fechar();
+            await recarregarTela('Pedido cancelado. Se precisar, abra um chamado novo.');
+          } catch (e) {
+            j.fechar();
+            aviso(el, e.message || 'Não deu para cancelar agora.', 'err');
+          }
+        });
+      });
+    });
+
+    // Documentos montados na hora (relatório/orçamento).
+    el.querySelectorAll('[data-doc]').forEach(b => {
+      b.addEventListener('click', async () => {
+        const card = b.closest('.card');
+        const m = card && card.querySelector('.msg');
+        b.disabled = true;
+        try {
+          await Docs.ver(b.dataset.doc, b.dataset.id);
+        } catch (e) {
+          if (m) { m.className = 'msg err'; m.textContent = e.message || 'Não deu para montar o documento.'; }
+        } finally {
+          b.disabled = false;
+        }
+      });
+    });
+
+    // Compartilhar o andamento (link público, sem login).
+    el.querySelectorAll('[data-share]').forEach(b => {
+      b.addEventListener('click', async () => {
+        if (!b.dataset.share) return;
+        const card = b.closest('.card');
+        const m = card && card.querySelector('.msg');
+        try {
+          const r = await Acomp.compartilhar(b.dataset.share);
+          if (m) { m.className = 'msg ok'; m.textContent = r === 'copiado' ? 'Link copiado.' : 'Link compartilhado.'; }
+        } catch (e) {
+          if (m) { m.className = 'msg err'; m.textContent = e.message || 'Não deu para compartilhar o link.'; }
         }
       });
     });
@@ -291,7 +432,8 @@ const Inicio = (() => {
     id: 'inicio',
     titulo: 'Início',
     pode: u => u.papel === 'cliente',
-    abrir: abrir
+    abrir: abrir,
+    fechar: () => { desligarAtualizacao(); elAtual = null; atualizando = false; }
   });
 
   // As telas de Chamados e Aparelhos do cliente usam estas peças.

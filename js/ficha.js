@@ -11,11 +11,11 @@ const Ficha = (() => {
   // Nome da etapa e a cor do selo (as etapas vêm do banco em minúsculas).
   const ETAPA = {
     pedido: 'Pedido', orcamento: 'Orçamento', agendado: 'Agendado',
-    em_campo: 'Em campo', concluido: 'Concluído', pago: 'Pago'
+    em_campo: 'Em campo', concluido: 'Concluído', pago: 'Pago', cancelado: 'Cancelado'
   };
   const COR = {
     pedido: 'info', orcamento: 'atencao', agendado: 'info',
-    em_campo: 'atencao', concluido: 'ok', pago: 'ok'
+    em_campo: 'atencao', concluido: 'ok', pago: 'ok', cancelado: 'cinza'
   };
 
   function historico(lista) {
@@ -26,7 +26,8 @@ const Ficha = (() => {
       '<div class="linha">' +
         '<div class="cresce">' +
           '<b>' + App.esc(s.descricao || ETAPA[s.etapa] || 'Serviço') + '</b>' +
-          '<span>' + (s.data ? App.dataBR(s.data) : 'sem data') + ' · ' + App.esc(ETAPA[s.etapa] || s.etapa) + '</span>' +
+          '<span>' + (s.data ? App.dataBR(s.data) : 'sem data') + ' · ' + App.esc(ETAPA[s.etapa] || s.etapa) +
+            (s.etapa === 'cancelado' && s.cancelado_motivo ? ' · ' + App.esc(s.cancelado_motivo) : '') + '</span>' +
         '</div>' +
         '<span class="selo ' + (COR[s.etapa] || 'info') + '">' + App.esc(ETAPA[s.etapa] || s.etapa) + '</span>' +
       '</div>'

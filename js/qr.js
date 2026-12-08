@@ -136,6 +136,8 @@ const Qr = (() => {
     $('telaSite').classList.add('hide');
     $('telaLogin').classList.add('hide');
     $('telaApp').classList.add('hide');
+    const ac = $('telaAcomp'); if (ac) ac.classList.add('hide');
+    if (typeof Acomp !== 'undefined') Acomp.fechar();
     $('telaQr').classList.remove('hide');
     $('versaoQr').textContent = 'versão ' + CFG.VERSAO;
     Tema.pinta();

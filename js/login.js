@@ -8,7 +8,8 @@
      #entrar      → login (escritório, técnico e cliente)
      #cliente     → o mesmo login (o endereço antigo continua funcionando)
      #a/NG-0001   → página pública do QR, como sempre
-   Quem já está logado e abre o endereço cai direto na tela dele; "Ver o site" fica no menu e no topo.
+   Quem já está logado e abre o endereço cai direto na tela dele; "Ver o site", o tema e o sair
+   ficam no menu da pessoa (toque no nome, no alto).
    ===================================================================================== */
 const Login = (() => {
   const $ = id => document.getElementById(id);
@@ -69,6 +70,8 @@ const Login = (() => {
     ctx = c;
     $('telaSite').classList.add('hide');
     $('telaQr').classList.add('hide');
+    const ac = $('telaAcomp'); if (ac) ac.classList.add('hide');
+    if (typeof Acomp !== 'undefined') Acomp.fechar();
     $('telaLogin').classList.add('hide');
     $('telaApp').classList.remove('hide');
     Marca.modo(document.querySelector('.cmTopo'), 'intro'); // o logo do topo "sopra" ao entrar
@@ -87,6 +90,8 @@ const Login = (() => {
     const cliente = tipo === 'cliente';
     $('telaSite').classList.add('hide');
     $('telaQr').classList.add('hide');
+    const ac = $('telaAcomp'); if (ac) ac.classList.add('hide');
+    if (typeof Acomp !== 'undefined') Acomp.fechar();
     $('telaApp').classList.add('hide');
     $('telaLogin').classList.remove('hide');
     $('senha').value = '';
@@ -108,8 +113,10 @@ const Login = (() => {
     $('usuario').focus();
   }
 
-  // ---------- o endereço manda: site, login, QR ou a tela de quem já está logado ----------
+  // ---------- o endereço manda: site, login, QR, acompanhamento ou a tela de quem já está logado ----------
   function rota() {
+    const acomp = App.codigoAcompanharDoHash();
+    if (acomp) { Acomp.abrir(acomp); return; }
     const codigo = App.codigoDoHash();
     if (codigo) {
       // Logado: abre a ficha completa. Sem login: o resumo público da etiqueta.
@@ -143,13 +150,18 @@ const Login = (() => {
     $('versao').textContent = 'versão ' + CFG.VERSAO;
 
     $('fEntrar').addEventListener('submit', aoEntrar);
-    $('bSair').addEventListener('click', sair);
+    const bSair = $('bSair');
+    if (bSair) bSair.addEventListener('click', sair);
     $('bVerSite').addEventListener('click', () => App.verSite());
     document.querySelectorAll('[data-tema-bt]').forEach(b => b.addEventListener('click', () => Tema.alterna()));
     document.querySelectorAll('[data-ver]').forEach(b => b.addEventListener('click', () => {
       olho(b, $(b.dataset.ver).type === 'password');
     }));
     window.addEventListener('hashchange', rota);
+
+    // Link de acompanhamento (#s/<código>): página pública, sem login.
+    const acomp = App.codigoAcompanharDoHash();
+    if (acomp) return Acomp.abrir(acomp);
 
     // Veio de uma etiqueta? (#a/NG-0042) Sem login, abre o resumo público do aparelho.
     const codigo = App.codigoDoHash();

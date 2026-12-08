@@ -1,9 +1,10 @@
 /* =====================================================================================
-   docs.js — o RELATÓRIO da visita, o ORÇAMENTO e o RECIBO em HTML (tarefas 08 e 14).
-   O ajudante não gera PDF: a tela monta uma folha A4 e abre a impressão do navegador
-   ("Salvar como PDF" no celular e no computador). O visual segue o sistema antigo
-   (gas/Documentos.gs e gas/Pmoc.gs): logo e dados da empresa no topo de cada folha,
-   marca d'água clara, uma folha por aparelho no relatório e o rodapé no fim.
+   docs.js — o RELATÓRIO da visita, o ORÇAMENTO e o RECIBO em HTML (tarefas 08, 14 e 21).
+   A tela monta a folha A4 na hora. Ao abrir, a janela oferece "Compartilhar" (gera o PDF no
+   próprio navegador e manda pelo WhatsApp) e, menor, "Imprimir" (a impressão do navegador,
+   que também salva em PDF). Nada de documento passa pelo ajudante.
+   O visual segue o sistema antigo (gas/Documentos.gs e gas/Pmoc.gs): logo e dados da empresa
+   no topo de cada folha, marca d'água clara, uma folha por aparelho no relatório e o rodapé.
 
    Tudo vem do banco pelo BD:
      • documento_dados(serviço) → serviço, cliente, técnico, aparelhos com o checklist
@@ -245,7 +246,9 @@ const Docs = (() => {
   // ---------- impressão ----------
   // Espera as imagens (fotos e assinatura vêm do Drive) para não imprimir quadros vazios.
   function esperarImagens(doc) {
-    const pendentes = Array.from(doc.images || []).filter(i => !i.complete);
+    // Serve para o documento novo (Document) e para a caixa montada na tela (Element).
+    const todas = doc.images ? Array.from(doc.images) : Array.from(doc.querySelectorAll('img'));
+    const pendentes = todas.filter(i => !i.complete);
     if (!pendentes.length) return Promise.resolve();
     return new Promise(ok => {
       let faltam = pendentes.length, terminou = false;
@@ -296,7 +299,151 @@ const Docs = (() => {
     });
   }
 
-  // ---------- peças comuns dos documentos ----------
+  // ---------- abrir um documento: Compartilhar (PDF) ou Imprimir ----------
+  // O botão principal manda o PDF pelo WhatsApp (navigator.share). No computador, que não
+  // compartilha arquivo, baixa o PDF. O "Imprimir" continua abrindo a impressão do navegador.
+  let html2pdfCarregando = null;
+
+  function carregarHtml2pdf() {
+    if (window.html2pdf) return Promise.resolve(window.html2pdf);
+    if (html2pdfCarregando) return html2pdfCarregando;
+    html2pdfCarregando = new Promise((ok, erro) => {
+      const s = document.createElement('script');
+      // Versão fixa (a mesma em qualquer celular); só é baixada quando alguém compartilha.
+      s.src = 'https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js';
+      s.onload = () => ok(window.html2pdf);
+      s.onerror = () => {
+        html2pdfCarregando = null;
+        erro(new Error('Não deu para carregar o gerador de PDF. Confira a internet e tente de novo.'));
+      };
+      document.head.appendChild(s);
+    });
+    return html2pdfCarregando;
+  }
+
+  function dataArquivo() {
+    const d = new Date();
+    return String(d.getDate()).padStart(2, '0') + '-' +
+      String(d.getMonth() + 1).padStart(2, '0') + '-' + d.getFullYear();
+  }
+
+  // "João da Silva" → "Joao-da-Silva" (para o nome do arquivo).
+  function nomeCliente(txt) {
+    return String(txt || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  }
+
+  function nomeArquivo(prefixo, cliente) {
+    const c = nomeCliente(cliente);
+    return prefixo + (c ? '-' + c : '') + '-' + dataArquivo() + '.pdf';
+  }
+
+  // Transforma o documento (HTML completo) em PDF, no próprio navegador.
+  async function gerarPdf(html) {
+    const h2p = await carregarHtml2pdf();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const estilo = doc.querySelector('style');
+    const box = document.createElement('div');
+    box.className = 'ngPdfGerando';
+    box.innerHTML = (estilo ? estilo.outerHTML : '') + doc.body.innerHTML;
+    document.body.appendChild(box);
+    try {
+      await esperarImagens(box);
+      return await h2p().set({
+        margin: 0,
+        image: { type: 'jpeg', quality: 0.95 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollY: 0 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'] }
+      }).from(box).outputPdf('blob');
+    } finally {
+      box.remove();
+    }
+  }
+
+  function baixarBlob(blob, nome) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = nome;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(a.href); } catch (e) { /* já revogado */ } }, 4000);
+  }
+
+  // Devolve 'compartilhou', 'baixou' ou 'cancelou'. Chamado direto no clique (sem espera
+  // antes do navigator.share), para o celular entender que foi a pessoa quem pediu.
+  async function enviarArquivo(blob, nome, titulo) {
+    const arquivo = new File([blob], nome, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [arquivo] }) && navigator.share) {
+      try {
+        await navigator.share({ files: [arquivo], title: titulo || 'Documento NG' });
+        return 'compartilhou';
+      } catch (e) {
+        if (e && e.name === 'AbortError') return 'cancelou';
+        // Se o compartilhamento falhar, cai para o download (não perde o documento).
+      }
+    }
+    baixarBlob(blob, nome);
+    return 'baixou';
+  }
+
+  // Janela que abre em todo documento: Compartilhar (principal) e Imprimir (menor).
+  // O PDF começa a ser montado assim que a janela abre; quando fica pronto o botão libera.
+  // Assim o "Compartilhar" chama o celular na hora do toque (o navegador exige isso).
+  function abrirDocumento(html, nome, titulo) {
+    const j = App.janela(
+      '<h2>' + esc(titulo || 'Documento') + '</h2>' +
+      '<p class="dica">Mande o PDF para o cliente ou imprima uma via.</p>' +
+      '<div class="msg info" id="dMsg" role="status">Preparando o PDF…</div>' +
+      '<button type="button" class="bt pri" id="dCompartilhar" disabled>' + Icone.svg('enviar') + ' Preparando o PDF…</button>' +
+      '<button type="button" class="bt sec2" id="dImprimir">' + Icone.svg('documento') + ' Imprimir</button>'
+    );
+    const m = j.el.querySelector('#dMsg');
+    const b = j.el.querySelector('#dCompartilhar');
+    let pdf = null;
+
+    gerarPdf(html).then(blob => {
+      pdf = blob;
+      if (!document.contains(b)) return;   // a pessoa já fechou ou foi imprimir
+      b.disabled = false;
+      b.innerHTML = Icone.svg('enviar') + ' Compartilhar';
+      m.className = 'msg hide';
+      m.textContent = '';
+    }).catch(e => {
+      if (!document.contains(b)) return;
+      b.disabled = true;
+      b.innerHTML = Icone.svg('enviar') + ' Compartilhar';
+      m.className = 'msg err';
+      m.textContent = (e.message || 'Não deu para montar o PDF.') + ' Use o Imprimir.';
+    });
+
+    j.el.querySelector('#dImprimir').addEventListener('click', () => { j.fechar(); imprimir(html); });
+    b.addEventListener('click', async () => {
+      if (!pdf) return;
+      b.disabled = true;
+      try {
+        const r = await enviarArquivo(pdf, nome, titulo);
+        if (r === 'compartilhou') {
+          m.className = 'msg ok';
+          m.textContent = 'PDF compartilhado.';
+        } else if (r === 'baixou') {
+          m.className = 'msg ok';
+          m.textContent = 'O PDF foi baixado. Abra os Downloads para enviar.';
+        } else {
+          m.className = 'msg hide';
+          m.textContent = '';
+        }
+      } catch (e) {
+        m.className = 'msg err';
+        m.textContent = e.message || 'Não deu para compartilhar o PDF. Tente imprimir.';
+      } finally {
+        b.disabled = false;
+      }
+    });
+  }
+
   function linha(rotulo, valor) {
     return '<tr><td class="r">' + esc(rotulo) + '</td><td>' + (valor ? esc(valor) : '—') + '</td></tr>';
   }
@@ -619,8 +766,8 @@ const Docs = (() => {
 
   async function reciboLancamento(d) {
     if (!d) throw new Error('Lançamento não informado.');
-    const e = await empresa();
-    imprimir(htmlReciboLancamento(d, e, { pix: d.pago === false }));
+    const e = await App.ocupado(empresa(), 'Montando o documento…');
+    abrirDocumento(htmlReciboLancamento(d, e, { pix: d.pago === false }), nomeArquivo('Recibo', ''), 'Recibo');
   }
 
   // ---------- relatório do contador ----------
@@ -703,8 +850,8 @@ const Docs = (() => {
   }
 
   async function relatorioContador(rel) {
-    const e = await empresa();
-    imprimir(htmlRelatorioContador(rel, e));
+    const e = await App.ocupado(empresa(), 'Montando o relatório…');
+    abrirDocumento(htmlRelatorioContador(rel, e), nomeArquivo('Relatorio-contador', ''), 'Relatório para o contador');
   }
 
   // ---------- CONTRATO (o plano do cliente) ----------
@@ -841,14 +988,14 @@ const Docs = (() => {
 
   async function verContrato(clienteId) {
     if (!clienteId) throw new Error('Cliente não informado.');
-    const [c, aps, clas, e] = await Promise.all([
+    const [c, aps, clas, e] = await App.ocupado(Promise.all([
       BD.cliente(clienteId), BD.aparelhosDoCliente(clienteId), BD.clausulas(), empresa()
-    ]);
+    ]), 'Montando o contrato…');
     if (!c) throw new Error('Cliente não encontrado.');
     if ((c.plano || 'nenhum') === 'nenhum') {
       throw new Error('Este cliente está sem plano. Defina o contrato (mensal ou PMOC) antes de gerar o documento.');
     }
-    imprimir(htmlContrato(c, aps || [], clas || [], e));
+    abrirDocumento(htmlContrato(c, aps || [], clas || [], e), nomeArquivo('Contrato', c.nome), 'Contrato');
   }
 
   // ---------- PMOC: identificação e equipamentos (usados no plano e no relatório) ----------
@@ -964,8 +1111,8 @@ const Docs = (() => {
 
   async function verPlanoPmoc(clienteId) {
     if (!clienteId) throw new Error('Cliente não informado.');
-    const [d, e] = await Promise.all([BD.pmocDados(clienteId, null), empresa()]);
-    imprimir(htmlPlanoPmoc(d, e));
+    const [d, e] = await App.ocupado(Promise.all([BD.pmocDados(clienteId, null), empresa()]), 'Montando o plano PMOC…');
+    abrirDocumento(htmlPlanoPmoc(d, e), nomeArquivo('PMOC', (d.cliente || {}).nome), 'Plano PMOC');
   }
 
   // ---------- PMOC: relatório do mês ----------
@@ -1056,26 +1203,28 @@ const Docs = (() => {
 
   async function verRelatorioPmoc(clienteId, mes) {
     if (!clienteId) throw new Error('Cliente não informado.');
-    const [d, e] = await Promise.all([BD.pmocDados(clienteId, mes || null), empresa()]);
-    imprimir(htmlRelatorioPmoc(d, e));
+    const [d, e] = await App.ocupado(Promise.all([BD.pmocDados(clienteId, mes || null), empresa()]), 'Montando o relatório PMOC…');
+    abrirDocumento(htmlRelatorioPmoc(d, e), nomeArquivo('Relatorio-PMOC', (d.cliente || {}).nome), 'Relatório PMOC');
   }
 
   // ---------- abrir um documento ----------
   // tipo: 'relatorio' | 'orcamento' | 'recibo'. opcoes: { forma, pix } (recibo).
   async function ver(tipo, servicoId, opcoes) {
     if (!servicoId) throw new Error('Serviço não informado.');
-    const [d, e] = await Promise.all([BD.documentoDados(servicoId), empresa()]);
-    let html;
-    if (tipo === 'relatorio') html = htmlRelatorio(d, e);
-    else if (tipo === 'orcamento') html = htmlOrcamento(d, e);
+    const [d, e] = await App.ocupado(Promise.all([BD.documentoDados(servicoId), empresa()]), 'Montando o documento…');
+    let html, prefixo, titulo;
+    if (tipo === 'relatorio') { html = htmlRelatorio(d, e); prefixo = 'Relatorio'; titulo = 'Relatório'; }
+    else if (tipo === 'orcamento') { html = htmlOrcamento(d, e); prefixo = 'Orcamento'; titulo = 'Orçamento'; }
     else if (tipo === 'recibo') {
       const o = Object.assign({}, opcoes || {});
       // Um serviço ainda não pago é "a receber": o recibo leva o PIX/QR.
       if (o.pix === undefined) o.pix = (d.servico || {}).etapa !== 'pago';
       html = htmlRecibo(d, e, o);
+      prefixo = 'Recibo';
+      titulo = 'Recibo';
     }
     else throw new Error('Documento desconhecido.');
-    imprimir(html);
+    abrirDocumento(html, nomeArquivo(prefixo, (d.cliente || {}).nome), titulo);
   }
 
   // Depois de mudar a empresa (logo, rodapé…), o próximo documento lê os dados de novo.

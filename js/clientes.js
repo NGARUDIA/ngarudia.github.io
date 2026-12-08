@@ -10,6 +10,15 @@
    ===================================================================================== */
 const Clientes = (() => {
   const PLANO = { nenhum: 'Sem plano', mensal: 'Mensal', PMOC: 'PMOC' };
+  // As etapas do serviço (todas, inclusive cancelado) para o histórico da ficha.
+  const ETAPA = {
+    pedido: 'Pedido', orcamento: 'Orçamento', agendado: 'Agendado',
+    em_campo: 'Em campo', concluido: 'Concluído', pago: 'Pago', cancelado: 'Cancelado'
+  };
+  const ETAPA_COR = {
+    pedido: 'info', orcamento: 'atencao', agendado: 'info',
+    em_campo: 'atencao', concluido: 'ok', pago: 'ok', cancelado: 'cinza'
+  };
   // Os 11 tipos são os mesmos do banco (03-operacao.sql). Se mudar lá, muda aqui também.
   const TIPOS = [
     'Split hi-wall (de parede)',
@@ -361,7 +370,7 @@ const Clientes = (() => {
     if (BD.ajudanteLigado) {
       senha = senhaProvisoria();
       try {
-        await BD.ajudante('criarConta', { login: usuario, senha: senha });
+        await App.ocupado(BD.ajudante('criarConta', { login: usuario, senha: senha }), 'Criando a conta…');
         situacao = 'Conta criada. No primeiro acesso o sistema pede para o cliente criar a própria senha.';
       } catch (e) {
         senha = null;
@@ -378,7 +387,7 @@ const Clientes = (() => {
     botao.disabled = true;
     const senha = senhaProvisoria();
     try {
-      await BD.ajudante('criarConta', { login: pes.usuario, senha: senha });
+      await App.ocupado(BD.ajudante('criarConta', { login: pes.usuario, senha: senha }), 'Criando a conta…');
       recadoDepois('Conta de acesso criada para ' + pes.usuario + '.', 'ok');
       App.ir('clientes', { clienteId: c.id });
       mostraAcesso(pes.usuario, senha, 'Conta criada. No primeiro acesso o cliente cria a própria senha.');
@@ -415,7 +424,7 @@ const Clientes = (() => {
     if (!pes) return;
     if (!BD.ajudanteLigado) { mostraResetCliente(pes); return; }
     const senha = senhaProvisoria();
-    BD.ajudante('redefinirSenha', { usuario_id: pes.id, senha: senha })
+    App.ocupado(BD.ajudante('redefinirSenha', { usuario_id: pes.id, senha: senha }), 'Gerando a senha…')
       .then(() => mostraAcesso(pes.usuario, senha, 'Passe a senha provisória. No próximo acesso o sistema pede para trocar.'))
       .catch(e => recadoDepois(e.message || 'Não deu para redefinir a senha.', 'err'));
   }
@@ -492,16 +501,33 @@ const Clientes = (() => {
     '</div>';
   }
 
+  function historicoServicos(lista) {
+    if (!lista || !lista.length) {
+      return '<div class="card"><p class="dica">Nenhum serviço registrado para este cliente ainda.</p></div>';
+    }
+    return '<div class="card lista">' + lista.map(s => {
+      const nome = ETAPA[s.etapa] || s.etapa;
+      const motivo = s.etapa === 'cancelado' && s.cancelado_motivo
+        ? ' · ' + esc(s.cancelado_motivo) : '';
+      return '<div class="linha">' +
+        '<div class="cresce"><b>' + esc(s.descricao || 'Serviço') + '</b>' +
+          '<span>' + (s.data ? App.dataBR(s.data) : 'sem data') + ' · ' + esc(nome) + motivo + '</span></div>' +
+        '<span class="selo ' + (ETAPA_COR[s.etapa] || 'info') + '">' + esc(nome) + '</span>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
   async function ficha(el, id) {
     el.innerHTML = App.cabecalho('Cliente', 'Buscando…') +
       '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('clientes') + '</div><p>Buscando o cliente…</p></div>';
 
-    let c, aps, pes;
+    let c, aps, pes, servicos;
     try {
       c = await BD.cliente(id);
       if (!c) return erroTela(el, 'Cliente não encontrado.');
       aps = await BD.aparelhosDoCliente(id);
       pes = await BD.pessoaDoCliente(id);
+      servicos = await BD.servicosDoCliente(id);
     } catch (e) {
       return erroTela(el, e.message || 'Não deu para abrir o cliente.');
     }
@@ -531,6 +557,8 @@ const Clientes = (() => {
         ? '<div class="card lista">' + aps.map(linhaAparelho).join('') + '</div>'
         : '<div class="card"><p class="dica">Nenhum aparelho cadastrado ainda.</p></div>') +
       '<button type="button" class="bt sec2" id="bNovoApa">+ Adicionar aparelho</button>' +
+      '<div class="rot">Histórico de serviços</div>' +
+      historicoServicos(servicos) +
       '<div class="rot">Acesso</div>' +
       acessoHTML(pes) +
       '<div class="rot">Etiquetas</div>' +

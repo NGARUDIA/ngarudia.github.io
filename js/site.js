@@ -125,10 +125,11 @@ const Site = (() => {
 
   function abrir() {
     const jaEstava = visivel();
-    ['telaLogin', 'telaQr', 'telaApp'].forEach(id => {
+    ['telaLogin', 'telaQr', 'telaAcomp', 'telaApp'].forEach(id => {
       const el = $(id);
       if (el) el.classList.add('hide');
     });
+    if (typeof Acomp !== 'undefined') Acomp.fechar();
     $('telaSite').classList.remove('hide');
     pintarIcones();
     aplicar();

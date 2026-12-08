@@ -42,7 +42,10 @@ const Quadro = (() => {
   const esc = App.esc;
 
   // ---------- peças pequenas ----------
-  function etapaDe(id) { return ETAPAS.find(e => e.id === id) || { id: id, nome: id, cor: 'info' }; }
+  function etapaDe(id) {
+    return ETAPAS.find(e => e.id === id) ||
+      (id === 'cancelado' ? { id: 'cancelado', nome: 'Cancelado', cor: 'cinza' } : { id: id, nome: id, cor: 'info' });
+  }
   function clienteDe(id) { return (dados.clientes || []).find(c => c.id === id); }
   function aparelhoDe(id) { return (dados.aparelhos || []).find(a => a.id === id); }
   function tecnicoDe(id) { return (dados.equipe || []).find(p => p.id === id); }
@@ -609,7 +612,14 @@ const Quadro = (() => {
       '</select>' +
       '<button type="button" class="bt sec2" id="sRecibo">' + Icone.svg('recibo') + ' Recibo</button>' +
       '<button type="button" class="bt sec2" id="sZap">' + Icone.svg('whatsapp') + ' Mandar no WhatsApp</button>' +
-      '<button type="button" class="bt sec2" id="sFechar">Fechar</button>';
+      '<div class="rot">Acompanhamento do cliente</div>' +
+      '<p class="dica">O link mostra o andamento sem login, com o nome e o endereço cobertos.</p>' +
+      '<div class="etapaBt">' +
+        '<button type="button" class="bt sec2" id="sAcompanhar">' + Icone.svg('enviar') + ' Compartilhar andamento</button>' +
+        '<button type="button" class="bt sec2" id="sTrocarLink">Trocar link</button>' +
+      '</div>' +
+      '<button type="button" class="bt sec2" id="sFechar">Fechar</button>' +
+      '<button type="button" class="bt sec2 btCancelar" id="sCancelar">Cancelar serviço</button>';
   }
 
   function abrirServico(id) {
@@ -772,6 +782,79 @@ const Quadro = (() => {
       aviso('Serviço de ' + ((clienteDe(s.cliente_id) || {}).nome || 'cliente') + ' marcado como Pago.' +
         (r && r.entrada ? ' A entrada foi criada no Financeiro.' : ''), 'ok');
     }));
+
+    // Link de acompanhamento (sem login): compartilhar o mesmo link ou trocar por outro.
+    const bAcomp = j.el.querySelector('#sAcompanhar');
+    if (bAcomp) bAcomp.addEventListener('click', async () => {
+      try {
+        const r = await Acomp.compartilhar(s.acompanhar);
+        if (r === 'copiado') okNaJanela(msgEl, 'Link copiado.');
+      } catch (e) {
+        erroNaJanela(msgEl, e.message || 'Não deu para compartilhar o link.');
+      }
+    });
+
+    const bTrocar = j.el.querySelector('#sTrocarLink');
+    if (bTrocar) bTrocar.addEventListener('click', () => {
+      const c = App.janela(
+        '<h2>Trocar o link</h2>' +
+        '<p>O link antigo para de funcionar. Quem já recebeu vai precisar do link novo.</p>' +
+        '<div class="etapaBt">' +
+          '<button type="button" class="bt sec2" id="tNao">Voltar</button>' +
+          '<button type="button" class="bt pri" id="tSim">Trocar link</button>' +
+        '</div>'
+      );
+      c.el.querySelector('#tNao').addEventListener('click', c.fechar);
+      c.el.querySelector('#tSim').addEventListener('click', async () => {
+        const b = c.el.querySelector('#tSim');
+        b.disabled = true;
+        try {
+          const novo = await App.ocupado(BD.servicoNovoLink(s.id), 'Trocando o link…');
+          s.acompanhar = novo;
+          c.fechar();
+          j.fechar();
+          abrirServico(s.id);
+          aviso('Link novo gerado. O link antigo não funciona mais.', 'ok');
+        } catch (e) {
+          b.disabled = false;
+          erroNaJanela(msgEl, e.message || 'Não deu para trocar o link.');
+        }
+      });
+    });
+
+    // Cancelar: fica guardado com o motivo, sai do quadro e do dia do técnico.
+    const bCancelar = j.el.querySelector('#sCancelar');
+    if (bCancelar) bCancelar.addEventListener('click', () => {
+      const c = App.janela(
+        '<h2>Cancelar serviço</h2>' +
+        '<p>Cancelar o serviço de <b>' + esc((clienteDe(s.cliente_id) || {}).nome || 'cliente') + '</b>? ' +
+          'Ele sai do quadro, mas o histórico fica guardado.</p>' +
+        '<label for="cMotivo">Motivo (pode ficar em branco)</label>' +
+        '<textarea id="cMotivo" maxlength="500" placeholder="Ex.: o cliente desistiu; era duplicado…"></textarea>' +
+        '<div class="msg hide" id="cMsg" role="alert"></div>' +
+        '<div class="etapaBt">' +
+          '<button type="button" class="bt sec2" id="cNao">Voltar</button>' +
+          '<button type="button" class="bt pri" id="cSim">Cancelar serviço</button>' +
+        '</div>'
+      );
+      const cm = c.el.querySelector('#cMsg');
+      c.el.querySelector('#cNao').addEventListener('click', c.fechar);
+      c.el.querySelector('#cSim').addEventListener('click', async () => {
+        const b = c.el.querySelector('#cSim');
+        b.disabled = true;
+        try {
+          await App.ocupado(BD.servicoCancelar(s.id, c.el.querySelector('#cMotivo').value), 'Cancelando o serviço…');
+          c.fechar();
+          j.fechar();
+          await recarregar();
+          aviso('Serviço de ' + ((clienteDe(s.cliente_id) || {}).nome || 'cliente') + ' cancelado.', 'ok');
+        } catch (e) {
+          b.disabled = false;
+          cm.className = 'msg err';
+          cm.textContent = e.message || 'Não deu para cancelar o serviço.';
+        }
+      });
+    });
   }
 
   // ---------- novo serviço ----------

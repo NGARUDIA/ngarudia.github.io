@@ -30,8 +30,6 @@ const App = (() => {
     cliente: [
       { id: 'inicio', titulo: 'Início', ico: 'inicio' },
       { id: 'cli-aparelhos', titulo: 'Aparelhos', ico: 'aparelhos' },
-      { id: 'cli-chamados', titulo: 'Chamados', ico: 'chamados' },
-      { id: 'cli-documentos', titulo: 'Documentos', ico: 'documentos' },
       { id: 'qr', titulo: 'Ler QR', ico: 'qr' }
     ]
   };
@@ -52,6 +50,13 @@ const App = (() => {
   function poeHash(codigo) {
     try { history.replaceState(null, '', '#a/' + encodeURIComponent(codigo)); }
     catch (e) { location.hash = '#a/' + codigo; }
+  }
+
+  // ---------- Endereço do link de acompanhamento: "#s/<código>" ----------
+  // Quem recebe o link abre a página pública do serviço, sem login.
+  function codigoAcompanharDoHash() {
+    const m = /^#s\/([0-9a-f-]{20,})/i.exec(String(location.hash || ''));
+    return m ? m[1].toLowerCase() : null;
   }
   // Ao trocar de tela pelo menu, o endereço volta ao normal (senão recarregar abriria a ficha).
   function tiraHash() {
@@ -215,7 +220,7 @@ const App = (() => {
     let e = null;
     try { e = await BD.empresa(); } catch (x) { e = null; }
     const dev = CFG.DESENVOLVEDOR || {};
-    const zap = String(dev.whatsapp || '').replace(/D/g, '');
+    const zap = String(dev.whatsapp || '').replace(/\D/g, '');
     const linha = (r, v) => v ? '<div class="linha"><div class="cresce"><b>' + esc(r) + '</b><span>' + esc(v) + '</span></div></div>' : '';
     j.el.innerHTML = '<div class="sobre">' +
       '<div class="sobreLogo"><span class="ng-logo" data-marca data-txt="1" style="--size:.8"></span></div>' +
@@ -235,14 +240,35 @@ const App = (() => {
     j.el.querySelector('#sbFechar').addEventListener('click', j.fechar);
   }
 
-  function ligarSobre() {
+  // ---------- o menu da pessoa (toque no nome, no alto) ----------
+  // Ficam só o logo e a pessoa no cabeçalho: tudo o que é dela abre neste menu.
+  function menuConta() {
+    const b = $('bConta');
+    if (!b) return;
+    const escuro = Tema.atual() === 'escuro';
+    menuFlutuante(b, [
+      { v: 'eu', t: 'Minha conta', d: 'Senha, tema e sair' },
+      { v: 'site', t: 'Ver o site' },
+      { v: 'tema', t: escuro ? 'Tema claro' : 'Tema escuro' },
+      { v: 'sobre', t: 'Sobre o sistema' },
+      { v: 'sair', t: 'Sair' }
+    ], '', v => {
+      if (v === 'eu') ir('eu');
+      else if (v === 'site') verSite();
+      else if (v === 'tema') Tema.alterna();
+      else if (v === 'sobre') sobre();
+      else if (v === 'sair') Login.sair();
+    });
+  }
+
+  function ligarConta() {
     const b = $('bConta');
     if (!b || b.dataset.pronto) return;
     b.setAttribute('role', 'button');
     b.setAttribute('tabindex', '0');
-    b.title = 'Sobre o sistema';
-    b.addEventListener('click', sobre);
-    b.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); sobre(); } });
+    b.title = 'Sua conta';
+    b.addEventListener('click', menuConta);
+    b.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); menuConta(); } });
     b.dataset.pronto = '1';
   }
 
@@ -253,8 +279,7 @@ const App = (() => {
     $('quem').textContent = u.nome || u.usuario;
     $('quemP').textContent = PAPEL[u.papel] || u.papel;
     $('quemIni').textContent = iniciais(u.nome);
-    ligarVerSiteTopo();
-    ligarSobre();
+    ligarConta();
     desenhaMenu();
     // Entrou por uma etiqueta? Vai direto para a ficha completa do aparelho.
     const codigo = codigoDoHash();
@@ -264,22 +289,11 @@ const App = (() => {
 
   function desenhaMenu() {
     const itens = MENUS[ctx.usuario.papel] || [];
-    // Só as telas do papel. "Ver o site" fica no cabeçalho (a barra de baixo é curta no celular).
+    // Só as telas do papel. O site, o tema e o sair ficam no menu da pessoa (toque no nome).
     $('menu').innerHTML = itens.map(i =>
       '<button type="button" data-v="' + esc(i.id) + '"><i aria-hidden="true">' + Icone.svg(i.ico) + '</i>' + esc(i.titulo) + '</button>'
     ).join('');
     $('menu').querySelectorAll('button').forEach(b => b.addEventListener('click', () => ir(b.dataset.v)));
-  }
-
-  // "Ver o site" no cabeçalho (não só no menu): sempre à vista para quem está logado.
-  function ligarVerSiteTopo() {
-    const b = $('bSiteTopo');
-    if (!b || b.dataset.pronto) return;
-    b.innerHTML = Icone.svg('globo') + '<span class="hbtnTxt">Ver o site</span>';
-    b.title = 'Ver o site';
-    b.setAttribute('aria-label', 'Ver o site');
-    b.addEventListener('click', verSite);
-    b.dataset.pronto = '1';
   }
 
   function itemDe(id) {
@@ -512,10 +526,43 @@ const App = (() => {
     document.addEventListener('keydown', tecla);
   }
 
+  // ---------- Carregando em operações demoradas ----------
+  // Uma camada por cima com o logo girando e o texto; trava os cliques e some quando a
+  // promessa termina (com erro também). Devolve o resultado da promessa.
+  // Se duas operações se sobrepõem, a camada só some quando a última termina.
+  let ocupadoCamada = null;
+  let ocupadoQtd = 0;
+
+  function ocupado(promessa, texto) {
+    ocupadoQtd++;
+    if (!ocupadoCamada) {
+      const d = document.createElement('div');
+      d.className = 'ngOcupado';
+      d.setAttribute('role', 'alertdialog');
+      d.setAttribute('aria-busy', 'true');
+      d.innerHTML = '<div class="ngOcupadoCaixa">' +
+        '<span class="ng-logo gira" data-marca aria-hidden="true"></span>' +
+        '<p class="ngOcupadoTxt"></p></div>';
+      document.body.appendChild(d);
+      if (typeof Marca !== 'undefined') Marca.desenhar(d);
+      ocupadoCamada = d;
+    }
+    ocupadoCamada.querySelector('.ngOcupadoTxt').textContent = texto || 'Aguarde…';
+
+    function fim() {
+      ocupadoQtd = Math.max(0, ocupadoQtd - 1);
+      if (ocupadoQtd === 0 && ocupadoCamada) {
+        ocupadoCamada.remove();
+        ocupadoCamada = null;
+      }
+    }
+    return Promise.resolve(promessa).then(r => { fim(); return r; }, e => { fim(); throw e; });
+  }
+
   return {
-    registrar, abrir, ir, parar, verSite, esc, cabecalho, vazio, destinoDe,
-    codigoDoHash, dataBR, diasAte, selo, anel, dinheiro, numero, normaliza, janela, roleta,
-    menuFlutuante, excluirComAvisos,
+    registrar, abrir, ir, parar, verSite, sobre, esc, cabecalho, vazio, destinoDe,
+    codigoDoHash, codigoAcompanharDoHash, dataBR, diasAte, selo, anel, dinheiro, numero, normaliza, janela, roleta,
+    menuFlutuante, excluirComAvisos, ocupado,
     ctx: () => ctx
   };
 })();

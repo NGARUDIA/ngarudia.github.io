@@ -299,6 +299,7 @@ textarea:focus { outline: none; border-color: var(--azul); box-shadow: 0 0 0 4px
 .selo.atencao { background: var(--ambar-bg); color: var(--ambar); }
 .selo.ruim { background: var(--vermelho-bg); color: var(--vermelho); }
 .selo.info { background: var(--azul-bg); color: var(--azul-esc); }
+.selo.cinza { background: var(--fundo); color: var(--suave); }
 
 .bt {
   display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -327,7 +328,7 @@ textarea:focus { outline: none; border-color: var(--azul); box-shadow: 0 0 0 4px
 /* =====================================================================================
    PÁGINA DO QR (aberta pela etiqueta, sem login)
    ===================================================================================== */
-#telaQr { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px 14px 28px; }
+#telaQr, #telaAcomp { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px 14px 28px; }
 .qrCaixa { width: 100%; max-width: 420px; }
 .marcaQr { display: flex; justify-content: center; margin-bottom: 14px; }
 .qrCaixa .card { padding: 22px 18px; border-radius: 22px; }
@@ -393,7 +394,7 @@ html[data-tema="escuro"] .qrRodape .lnk:hover { color: var(--azul); }
    CELULAR: a página do QR e as etiquetas também precisam caber.
    ===================================================================================== */
 @media (max-width: 600px) {
-  #telaQr { padding: 14px 10px 24px; }
+  #telaQr, #telaAcomp { padding: 14px 10px 24px; }
   .qrCaixa .card { padding: 18px 14px; }
   .anel { width: 120px; height: 120px; }
   .anel > div { width: 98px; height: 98px; }
@@ -1322,3 +1323,42 @@ html[data-tema="escuro"] .pmocPonto { color: var(--azul); }
 .sobre .sobreLogo { display: flex; justify-content: center; margin: 4px 0 10px; }
 .sobre .linha { text-align: left; }
 #bConta { cursor: pointer; }
+
+/* =====================================================================================
+   Terceira lista (tarefa 21): carregando por cima, botão de cancelar e o PDF offscreen.
+   ===================================================================================== */
+/* Camada de "aguarde" (App.ocupado): logo girando, texto e clique travado. */
+.ngOcupado {
+  position: fixed; inset: 0; z-index: 400;
+  display: grid; place-items: center;
+  background: #22343c66;
+  backdrop-filter: blur(2px);
+  padding: 20px;
+}
+.ngOcupadoCaixa {
+  background: var(--cartao);
+  border-radius: 20px;
+  box-shadow: var(--sombra);
+  padding: 22px 26px;
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  max-width: 300px; width: 100%;
+}
+.ngOcupadoCaixa .ng-logo { --size: .5; }
+.ngOcupadoTxt { margin: 0; color: var(--suave); font-size: 14px; text-align: center; }
+
+/* Cancelar serviço: vermelho, mas discreto, embaixo dos outros botões. */
+.btCancelar {
+  color: var(--vermelho) !important;
+  background: var(--vermelho-bg) !important;
+  border: 1px solid #f3c9c9 !important;
+}
+.btCancelar:hover { filter: brightness(.97); }
+html[data-tema="escuro"] .btCancelar { border-color: #5c2b2b !important; }
+
+/* O documento vira PDF fora da vista: largura de uma folha A4, sem piscar na tela. */
+.ngPdfGerando {
+  position: fixed; left: -10000px; top: 0;
+  width: 794px; background: #fff; color: #22343c;
+  z-index: -1;
+}
+

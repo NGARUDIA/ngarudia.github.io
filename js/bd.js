@@ -216,7 +216,7 @@ const BD = (() => {
   async function servicosDoAparelho(aparelhoId) {
     precisa();
     const { data, error } = await cli.from('servicos')
-      .select('id,etapa,data,descricao,origem')
+      .select('id,etapa,data,descricao,origem,cancelado_motivo,cancelado_em')
       .contains('aparelhos', [aparelhoId])
       .order('data', { ascending: false, nullsFirst: false });
     if (error) throw traduz(error);
@@ -537,14 +537,14 @@ const BD = (() => {
   }
 
   // ---------- Escritório: quadro de serviços ----------
-  // Uma leitura só para o quadro inteiro: serviços (menos os pagos), clientes, aparelhos
+  // Uma leitura só para o quadro inteiro: serviços (menos pagos e cancelados), clientes, aparelhos
   // (com a situação) e a equipe. Assim a tela não fica pedindo pedaço por pedaço.
   async function quadroDados() {
     precisa();
     const [s, c, a, p, d] = await Promise.all([
       cli.from('servicos')
-        .select('id,etapa,cliente_id,aparelhos,tecnico_id,data,descricao,itens,origem,contato_nome,contato_telefone,criado_em')
-        .neq('etapa', 'pago')
+        .select('id,etapa,cliente_id,aparelhos,tecnico_id,data,descricao,itens,origem,contato_nome,contato_telefone,criado_em,acompanhar,cancelado_motivo')
+        .not('etapa', 'in', '(pago,cancelado)')
         .order('criado_em', { ascending: true }),
       cli.from('clientes').select('id,nome,telefone,genero,pessoa,contato_local').order('nome'),
       cli.from('v_aparelho_situacao')
@@ -809,7 +809,7 @@ const BD = (() => {
         .eq('cliente_id', clienteId)
         .order('codigo'),
       cli.from('servicos')
-        .select('id,etapa,cliente_id,aparelhos,data,descricao,itens,origem,criado_em')
+        .select('id,etapa,cliente_id,aparelhos,data,descricao,itens,origem,criado_em,acompanhar,cancelado_motivo,cancelado_em')
         .eq('cliente_id', clienteId)
         .order('criado_em', { ascending: false }),
       // A regra do banco já limita o cliente aos PDFs dos serviços dele.
@@ -907,6 +907,123 @@ const BD = (() => {
       } catch (e) { /* segue sem o tratamento */ }
     }
     return data;
+  }
+
+  // ---------- Terceira lista de ajustes (tarefa 21, sql/19) ----------
+  // Cancelar não apaga: o banco guarda o motivo e a data. Serviço pago não cancela.
+  async function servicoCancelar(servicoId, motivo) {
+    precisa();
+    const m = motivo === null || motivo === undefined ? '' : String(motivo).trim();
+    const { data, error } = await cli.rpc('servico_cancelar', {
+      p_servico: servicoId,
+      p_motivo: m || null
+    });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  // Troca o tipo de uma pessoa da equipe: escritório ⇄ técnico (o banco confere).
+  async function pessoaPapel(id, papel) {
+    precisa();
+    const { data, error } = await cli.rpc('pessoa_papel', { p_id: id, p_papel: papel });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  // "Já troquei a minha senha": o banco para de pedir a troca no próximo acesso.
+  async function senhaTrocada() {
+    precisa();
+    const { data, error } = await cli.rpc('senha_trocada');
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  // A própria pessoa troca a senha no Supabase Auth e avisa o banco.
+  async function minhaSenha(nova) {
+    precisa();
+    const senha = String(nova || '');
+    if (senha.length < 8) throw new Error('A senha nova precisa de pelo menos 8 letras.');
+    const { data, error } = await cli.auth.updateUser({ password: senha });
+    if (error) throw traduz(error);
+    const r = await cli.rpc('senha_trocada');
+    if (r.error) throw traduz(r.error);
+    return data;
+  }
+
+  // Página pública do andamento: devolve o serviço com nome e endereço cobertos, ou null.
+  async function acompanhar(codigo) {
+    precisa();
+    const { data, error } = await cli.rpc('servico_acompanhar', { p_codigo: String(codigo || '').trim() });
+    if (error) throw traduz(error);
+    return data || null;
+  }
+
+  // Troca o código do link de acompanhamento (o link antigo para de funcionar).
+  async function servicoNovoLink(servicoId) {
+    precisa();
+    const { data, error } = await cli.rpc('servico_novo_link', { p_servico: servicoId });
+    if (error) throw traduz(error);
+    return data;
+  }
+
+  // Todos os acessos num lugar só (Configurações > Acessos): equipe e clientes.
+  async function pessoasTodas() {
+    precisa();
+    const [p, c] = await Promise.all([
+      cli.from('pessoas')
+        .select('id,nome,usuario,papel,ativo,auth_id,trocar_senha,cliente_id')
+        .order('papel')
+        .order('nome'),
+      cli.from('clientes').select('id,nome').order('nome')
+    ]);
+    const erro = p.error || c.error;
+    if (erro) throw traduz(erro);
+    const nomes = {};
+    (c.data || []).forEach(x => { nomes[x.id] = x.nome; });
+    return (p.data || []).map(x => Object.assign({}, x, {
+      cliente_nome: x.cliente_id ? (nomes[x.cliente_id] || '') : ''
+    }));
+  }
+
+  // A tela "Serviços" do técnico: todos os serviços dele, menos os cancelados.
+  async function servicosTecnico(tecnicoId) {
+    precisa();
+    const { data: servicos, error } = await cli.from('servicos')
+      .select('id,etapa,cliente_id,aparelhos,tecnico_id,data,descricao,itens,origem,criado_em')
+      .eq('tecnico_id', tecnicoId)
+      .neq('etapa', 'cancelado')
+      .order('data', { ascending: false, nullsFirst: false })
+      .order('criado_em', { ascending: false })
+      .limit(300);
+    if (error) throw traduz(error);
+
+    const lista = servicos || [];
+    const clientesIds = Array.from(new Set(lista.map(s => s.cliente_id)));
+    const aparelhosIds = Array.from(new Set([].concat.apply([], lista.map(s => s.aparelhos || []))));
+
+    const [c, a] = await Promise.all([
+      clientesIds.length
+        ? cli.from('clientes').select('id,nome,telefone,endereco,plano').in('id', clientesIds)
+        : Promise.resolve({ data: [] }),
+      aparelhosIds.length
+        ? cli.from('aparelhos').select('id,codigo,tipo,local,cliente_id').in('id', aparelhosIds)
+        : Promise.resolve({ data: [] })
+    ]);
+    const erro = c.error || a.error;
+    if (erro) throw traduz(erro);
+
+    return { servicos: lista, clientes: c.data || [], aparelhos: a.data || [] };
+  }
+
+  // Histórico de serviços de um cliente (a ficha mostra "Cancelado" com o motivo).
+  async function servicosDoCliente(clienteId) {
+    precisa();
+    const { data, error } = await cli.from('servicos')
+      .select('id,etapa,data,descricao,origem,criado_em,cancelado_motivo,cancelado_em')
+      .eq('cliente_id', clienteId)
+      .order('criado_em', { ascending: false });
+    if (error) throw traduz(error);
+    return data || [];
   }
 
   // ---------- Excluir com avisos (tarefa 17) ----------
@@ -1025,6 +1142,8 @@ const BD = (() => {
     clienteArea, servicoAprovar, clienteChamadoCriar,
     agendaTecnico, tecnicoServico, tecnicoComecar, tecnicoConcluir, tecnicoResponder,
     documentoDados, arquivoSalvar, ajudante,
-    oQueDepende, clienteExcluir, aparelhoExcluir
+    oQueDepende, clienteExcluir, aparelhoExcluir,
+    servicoCancelar, pessoaPapel, senhaTrocada, minhaSenha, acompanhar, servicoNovoLink,
+    pessoasTodas, servicosTecnico, servicosDoCliente
   };
 })();

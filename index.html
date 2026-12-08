@@ -335,6 +335,18 @@ try {
   </div>
 </section>
 
+<!-- ============================== ACOMPANHAMENTO (sem login) ============================== -->
+<section id="telaAcomp" class="hide">
+  <div class="qrCaixa">
+    <div class="marcaQr"><span id="marcaAcomp" class="ng-logo intro" data-marca data-txt="1" style="--size:.5"></span></div>
+    <div id="acompConteudo"></div>
+    <div class="qrRodape">
+      <button type="button" class="lnk" id="acompTema">Tema escuro</button>
+      <span class="versao" id="versaoAcomp"></span>
+    </div>
+  </div>
+</section>
+
 <!-- ============================== SISTEMA ============================== -->
 <div id="telaApp" class="hide">
   <header>
@@ -343,15 +355,10 @@ try {
       <b>NG Ar Condicionado</b>
     </div>
     <div class="hdrDir">
-      <button type="button" class="hbtn hbtnSite" id="bSiteTopo" title="Ver o site" aria-label="Ver o site">Ver o site</button>
-      <button type="button" class="hbtn" data-tema-bt title="Trocar o tema" aria-label="Trocar o tema"></button>
-      <div id="bConta" title="Quem está usando">
+      <div id="bConta" title="Sua conta">
         <span class="avatar" id="quemIni"></span>
         <span><b id="quem"></b><small id="quemP"></small></span>
       </div>
-      <button type="button" class="hbtn" id="bSair" title="Sair" aria-label="Sair">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg>
-      </button>
     </div>
   </header>
 
@@ -381,12 +388,14 @@ try {
 <script src="js/aparelhos.js"></script>
 <script src="js/quadro.js"></script>
 <script src="js/hoje.js"></script>
+<script src="js/tecnico.js"></script>
 <script src="js/servico.js"></script>
 <script src="js/docs.js"></script>
 <script src="js/configuracoes.js"></script>
 <script src="js/dinheiro.js"></script>
 <script src="js/lerqr.js"></script>
 <script src="js/inicio.js"></script>
+<script src="js/acompanhar.js"></script>
 <script src="js/cli-aparelhos.js"></script>
 <script src="js/cli-chamados.js"></script>
 <script src="js/cli-documentos.js"></script>

@@ -178,7 +178,12 @@ const Hoje = (() => {
     if (b) b.addEventListener('click', () => abrir(elAtual, ctxAtual));
 
     const bc = elAtual.querySelector('#hComecar');
-    if (bc && atual) bc.addEventListener('click', () => App.ir('servico', { id: atual.id }));
+    if (bc && atual) bc.addEventListener('click', () => {
+      // "Começar" já avisa o banco que o técnico chegou (a foto de antes continua valendo
+      // para ir ao checklist). Com internet sobe na hora; sem internet fica na fila.
+      if (etapaLocal(atual) === 'agendado') Fila.add('comecar', atual.id, {});
+      App.ir('servico', { id: atual.id });
+    });
 
     elAtual.querySelectorAll('[data-serv]').forEach(x =>
       x.addEventListener('click', () => App.ir('servico', { id: x.dataset.serv })));

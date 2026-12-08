@@ -488,7 +488,7 @@ const Servico = (() => {
     '</div>' +
     '<div class="card"><p class="dica" style="margin:0">Ao concluir, o serviço vai para <b>Concluído</b>. ' +
     'Fotos e assinatura aparecem no serviço do escritório (Documentos). O relatório é montado na hora ' +
-    'pelo botão "Relatório", na tela de serviço concluído.</p></div>';
+    'pelo botão "Relatório (compartilhar)", na tela de serviço concluído.</p></div>';
   }
 
   // ---------- passo final ----------
@@ -499,9 +499,9 @@ const Servico = (() => {
       '<h2>Serviço concluído</h2>' +
       '<p class="dica">' + esc(cli.nome || 'Cliente') + ' · ' + esc(dados.servico.descricao || 'serviço') + '</p>' +
       '<p class="dica">O relatório é montado aqui na tela, com o checklist, as fotos e a assinatura. ' +
-        'Depois é só imprimir ou salvar como PDF.</p>' +
+        'Depois é só compartilhar pelo WhatsApp ou imprimir.</p>' +
     '</div>' +
-    '<button type="button" class="bt pri" id="sRelatorio">' + Icone.svg('documento') + ' Relatório (imprimir ou salvar em PDF)</button>';
+    '<button type="button" class="bt pri" id="sRelatorio">' + Icone.svg('documento') + ' Relatório (compartilhar)</button>';
   }
 
   // ---------- rodapé ----------
@@ -665,7 +665,7 @@ const Servico = (() => {
       try {
         b.disabled = true;
         b.textContent = 'Enviando o que falta…';
-        await Fila.enviar();
+        await App.ocupado(Fila.enviar(), 'Enviando o que falta…');
         const pend = Fila.doServico(id);
         if (pend.length) {
           throw new Error('Ainda há ' + pend.length + ' envio(s) guardado(s) neste celular. ' +

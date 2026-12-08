@@ -13,12 +13,12 @@ const Configuracoes = (() => {
 
   const ABAS = [
     { id: 'empresa',   nome: 'Empresa',   ico: 'predio' },
-    { id: 'equipe',    nome: 'Equipe',    ico: 'clientes' },
+    { id: 'acessos',   nome: 'Acessos',   ico: 'clientes' },
     { id: 'checklists', nome: 'Checklists', ico: 'checagem' },
     { id: 'precos',    nome: 'Preços',    ico: 'dinheiro' },
     { id: 'textos',    nome: 'Textos',    ico: 'documento' }
   ];
-  const PAPEIS = { escritorio: 'Escritório', tecnico: 'Técnico' };
+  const PAPEIS = { escritorio: 'Escritório', tecnico: 'Técnico', cliente: 'Cliente' };
   const TIPOS_RESPOSTA = [
     ['ok_nok_na', 'OK / Não OK / N.A.'],
     ['numero', 'Número com unidade'],
@@ -42,6 +42,8 @@ const Configuracoes = (() => {
   let esperas = {};          // debounce por campo/item (salva na hora sem 1 pedido por letra)
   let statusTxt = '';
   let statusTipo = 'ok';
+  let filtroAcesso = 'todos';   // Todos · Escritório · Técnico · Cliente
+  let buscaAcesso = '';
 
   // ---------- peças pequenas ----------
   function status(txt, tipo) {
@@ -125,7 +127,7 @@ const Configuracoes = (() => {
       '<p>Buscando as configurações…</p></div>';
     try {
       const [emp, eq, tipos, modelos, precos, clausulas] = await Promise.all([
-        BD.empresa(), BD.equipe(), BD.tiposChecklist(),
+        BD.empresa(), BD.pessoasTodas(), BD.tiposChecklist(),
         BD.modelosTodos(), BD.precos(), BD.clausulas()
       ]);
       dados = {
@@ -186,7 +188,7 @@ const Configuracoes = (() => {
     }));
 
     if (aba === 'empresa') renderEmpresa();
-    else if (aba === 'equipe') renderEquipe();
+    else if (aba === 'acessos') renderAcessos();
     else if (aba === 'checklists') renderChecklists();
     else if (aba === 'precos') renderPrecos();
     else renderTextos();
@@ -386,65 +388,139 @@ const Configuracoes = (() => {
     }
   }
 
-  // ---------- EQUIPE ----------
-  function renderEquipe() {
+  // ---------- ACESSOS (equipe + clientes num lugar só) ----------
+  const CHIPS_ACESSO = [
+    ['todos', 'Todos'], ['escritorio', 'Escritório'], ['tecnico', 'Técnico'], ['cliente', 'Cliente']
+  ];
+
+  function pessoasAcesso() {
+    const alvo = App.normaliza(buscaAcesso).trim();
+    return (dados.equipe || []).filter(p => {
+      if (filtroAcesso !== 'todos' && p.papel !== filtroAcesso) return false;
+      if (!alvo) return true;
+      return App.normaliza([p.nome, p.usuario, p.cliente_nome].filter(Boolean).join(' ')).indexOf(alvo) >= 0;
+    });
+  }
+
+  function linhaAcesso(p, eu) {
+    const souEu = eu && p.id === eu.id;
+    const tipo = PAPEIS[p.papel] || p.papel;
+    const cliente = p.papel === 'cliente' && p.cliente_nome ? ' · ' + p.cliente_nome : '';
+    const ehCliente = p.papel === 'cliente';
+    return '<div class="cfgPessoa ' + (p.ativo ? '' : 'cfgOff') + '">' +
+      '<div class="cresce"><b>' + esc(p.nome) + '</b>' +
+        '<span>' + esc(p.usuario) + ' · ' + esc(tipo) + esc(cliente) +
+        (p.trocar_senha ? ' · senha provisória' : '') +
+        (p.auth_id ? '' : ' · conta ainda não criada') + '</span></div>' +
+      (p.ativo ? '<span class="selo ok">Ativo</span>' : '<span class="selo ruim">Desativado</span>') +
+      '<button type="button" class="miniBt" data-senha="' + esc(p.id) + '">Redefinir senha</button>' +
+      '<button type="button" class="miniBt" data-ativar="' + esc(p.id) + '" data-novo="' + (p.ativo ? '0' : '1') + '"' +
+        (souEu && p.ativo ? ' disabled title="Você não pode desativar o seu próprio usuário"' : '') + '>' +
+        (p.ativo ? 'Desativar' : 'Ativar') + '</button>' +
+      (ehCliente
+        ? (p.cliente_id
+            ? '<button type="button" class="miniBt" data-abrir-cliente="' + esc(p.cliente_id) + '">Abrir cliente</button>'
+            : '')
+        : '<button type="button" class="miniBt" data-tipo="' + esc(p.id) + '"' +
+            (souEu ? ' disabled title="Você não pode trocar o seu próprio tipo"' : '') + '>Trocar tipo</button>') +
+    '</div>';
+  }
+
+  function renderAcessos() {
     const eu = App.ctx() && App.ctx().usuario;
     const corpo = corpoEl();
     corpo.innerHTML =
       '<div class="busca">' +
-        '<p class="dica cresce" style="margin:0">Quem entra no sistema: o escritório e os técnicos.</p>' +
+        '<input id="acBusca" type="search" placeholder="Buscar por nome, usuário ou cliente" value="' + esc(buscaAcesso) + '" aria-label="Buscar acesso">' +
         '<button type="button" class="bt pri" id="cfgNovaPessoa">+ Nova pessoa</button>' +
       '</div>' +
-      '<div class="card lista">' +
-        (dados.equipe.length
-          ? dados.equipe.map(p => {
-              const souEu = eu && p.id === eu.id;
-              return '<div class="cfgPessoa ' + (p.ativo ? '' : 'cfgOff') + '">' +
-                '<div class="cresce"><b>' + esc(p.nome) + '</b>' +
-                  '<span>' + esc(p.usuario) + ' · ' + esc(PAPEIS[p.papel] || p.papel) +
-                  (p.auth_id ? '' : ' · conta ainda não criada') + '</span></div>' +
-                (p.ativo ? '<span class="selo ok">Ativo</span>' : '<span class="selo ruim">Desativado</span>') +
-                '<button type="button" class="miniBt" data-senha="' + esc(p.id) + '">Redefinir senha</button>' +
-                '<button type="button" class="miniBt" data-ativar="' + esc(p.id) + '" data-novo="' + (p.ativo ? '0' : '1') + '"' +
-                  (souEu && p.ativo ? ' disabled title="Você não pode desativar o seu próprio usuário"' : '') + '>' +
-                  (p.ativo ? 'Desativar' : 'Ativar') + '</button>' +
-              '</div>';
-            }).join('')
-          : '<p class="dica">Nenhuma pessoa ainda. Toque em "+ Nova pessoa".</p>') +
+      '<div class="cfgAbas" role="tablist">' +
+        CHIPS_ACESSO.map(x => '<button type="button" data-acesso="' + x[0] + '"' +
+          (filtroAcesso === x[0] ? ' class="on"' : '') + '>' + esc(x[1]) + '</button>').join('') +
       '</div>' +
+      '<div id="acLista"></div>' +
       '<p class="dica centro">Desativar não apaga ninguém: os serviços e o histórico continuam.</p>';
 
+    function pintaLista() {
+      const lista = pessoasAcesso();
+      const box = corpo.querySelector('#acLista');
+      box.innerHTML = '<div class="card lista">' +
+        (lista.length
+          ? lista.map(p => linhaAcesso(p, eu)).join('')
+          : '<p class="dica">Ninguém encontrado com esse filtro.</p>') +
+        '</div>';
+      ligarLinhas(box);
+    }
+
+    corpo.querySelector('#acBusca').addEventListener('input', ev => {
+      buscaAcesso = ev.target.value;
+      pintaLista();
+    });
+    corpo.querySelectorAll('[data-acesso]').forEach(b => b.addEventListener('click', () => {
+      filtroAcesso = b.dataset.acesso;
+      corpo.querySelectorAll('[data-acesso]').forEach(x => x.classList.toggle('on', x === b));
+      pintaLista();
+    }));
     corpo.querySelector('#cfgNovaPessoa').addEventListener('click', formPessoa);
-    corpo.querySelectorAll('[data-ativar]').forEach(b => b.addEventListener('click', () => {
-      const p = dados.equipe.find(x => x.id === b.dataset.ativar);
+    pintaLista();
+  }
+
+  function ligarLinhas(box) {
+    box.querySelectorAll('[data-ativar]').forEach(b => b.addEventListener('click', () => {
+      const p = (dados.equipe || []).find(x => x.id === b.dataset.ativar);
       if (!p) return;
       const novo = b.dataset.novo === '1';
       if (!novo) {
-        confirmar('Desativar pessoa',
+        confirmar('Desativar acesso',
           'Desativar ' + p.nome + '? Essa pessoa não consegue mais entrar, mas o histórico dela continua.',
           'Desativar', () => mudarAtivo(p, false));
       } else {
         mudarAtivo(p, true);
       }
     }));
-    corpo.querySelectorAll('[data-senha]').forEach(b => b.addEventListener('click', () => {
-      const p = dados.equipe.find(x => x.id === b.dataset.senha);
+
+    box.querySelectorAll('[data-senha]').forEach(b => b.addEventListener('click', () => {
+      const p = (dados.equipe || []).find(x => x.id === b.dataset.senha);
       if (p) redefinirSenha(p);
+    }));
+
+    box.querySelectorAll('[data-tipo]').forEach(b => b.addEventListener('click', () => {
+      const p = (dados.equipe || []).find(x => x.id === b.dataset.tipo);
+      if (!p) return;
+      App.menuFlutuante(b, [
+        { v: 'escritorio', t: 'Escritório', d: 'Vê e cuida de tudo' },
+        { v: 'tecnico', t: 'Técnico', d: 'Vê só os serviços dele' }
+      ], p.papel, async v => {
+        if (v === p.papel) return;
+        try {
+          await App.ocupado(BD.pessoaPapel(p.id, v), 'Trocando o tipo…');
+          p.papel = v;
+          render();
+          status(p.nome + ' agora é ' + (PAPEIS[v] || v) + '.', 'ok');
+        } catch (e) {
+          status(e.message || 'Não deu para trocar o tipo.', 'err');
+        }
+      });
+    }));
+
+    box.querySelectorAll('[data-abrir-cliente]').forEach(b => b.addEventListener('click', () => {
+      App.ir('clientes', { clienteId: b.dataset.abrirCliente });
     }));
   }
 
   async function recarregarEquipe() {
-    dados.equipe = await BD.equipe();
+    dados.equipe = await BD.pessoasTodas();
   }
 
   async function mudarAtivo(p, novo) {
     try {
-      await BD.equipeAtivar(p.id, novo);
+      if (p.papel === 'cliente') await BD.clienteAcessoAtivar(p.id, novo);
+      else await BD.equipeAtivar(p.id, novo);
       p.ativo = novo;
       render();
-      status(novo ? 'Pessoa ativada.' : 'Pessoa desativada. O histórico continua.', 'ok');
+      status(novo ? 'Acesso ativado.' : 'Acesso desativado. O histórico continua.', 'ok');
     } catch (e) {
-      status(e.message || 'Não deu para alterar a pessoa.', 'err');
+      status(e.message || 'Não deu para alterar o acesso.', 'err');
     }
   }
 
@@ -507,7 +583,7 @@ const Configuracoes = (() => {
       }
       const senha = senhaProvisoria();
       try {
-        await BD.ajudante('criarConta', { login: nova.usuario, senha: senha });
+        await App.ocupado(BD.ajudante('criarConta', { login: nova.usuario, senha: senha }), 'Criando a conta…');
         mostraSenha(nova.usuario, senha, 'Conta criada. No primeiro acesso o sistema pede para a pessoa trocar a senha.');
       } catch (e) {
         mostraPassos(nova.usuario, 'A pessoa foi cadastrada, mas a conta não foi criada: ' +
@@ -572,7 +648,7 @@ const Configuracoes = (() => {
     const senha = senhaProvisoria();
     status('Gerando a senha…', 'ok');
     try {
-      await BD.ajudante('redefinirSenha', { usuario_id: p.id, senha: senha });
+      await App.ocupado(BD.ajudante('redefinirSenha', { usuario_id: p.id, senha: senha }), 'Gerando a senha…');
       status('Senha nova gerada.', 'ok');
       mostraSenha(p.usuario, senha, 'Passe a senha provisória. No próximo acesso o sistema pede para trocar.');
     } catch (e) {
