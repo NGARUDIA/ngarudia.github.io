@@ -305,7 +305,7 @@ const Clientes = (() => {
           intervalo_meses: intervalo
         });
         j.fechar();
-        recadoDepois('Aparelho ' + r.codigo + ' cadastrado. A etiqueta já pode ser impressa.', 'ok');
+        recadoDepois('Aparelho ' + r.codigo + ' cadastrado. A etiqueta de QR é ligada pelo técnico, lendo uma etiqueta em branco da cartela.', 'ok');
         App.ir('clientes', { clienteId: clienteId });
       } catch (e) {
         msg.textContent = e.message || 'Não deu para salvar o aparelho.';
@@ -483,11 +483,10 @@ const Clientes = (() => {
   function planoHTML(c, aps) {
     const plano = c.plano || 'nenhum';
     if (plano === 'nenhum') {
-      return '<div class="card"><div class="linha"><span class="filaIco" aria-hidden="true">' + Icone.svg('documento') + '</span>' +
-        '<div class="cresce"><b>Sem plano</b><span>O cliente paga por serviço. Toque em "Editar contrato" para criar um plano mensal ou PMOC.</span></div></div></div>';
+      return '<div class="linha"><div class="cresce"><b>Sem plano</b><span>O cliente paga por serviço. Toque em "Editar contrato" para criar um plano mensal ou PMOC.</span></div></div>';
     }
     const incluidos = (aps || []).filter(a => (c.aparelhos_plano || []).indexOf(a.id) >= 0);
-    return '<div class="card">' +
+    return '' +
       linhaInfo('Plano', PLANO[plano] || plano) +
       linhaInfo('Valor', c.valor_plano !== null && c.valor_plano !== undefined ? App.dinheiro(c.valor_plano) + (/PMOC|mensal/i.test(plano) ? ' por mês' : '') : '') +
       linhaInfo('Início', c.contrato_inicio ? App.dataBR(c.contrato_inicio) : '') +
@@ -497,15 +496,14 @@ const Clientes = (() => {
       linhaInfo('Aparelhos no plano', incluidos.length
         ? incluidos.length + ' · ' + incluidos.map(a => a.codigo).join(', ')
         : 'nenhum marcado ainda') +
-      (c.contrato_obs ? linhaInfo('Observações', c.contrato_obs) : '') +
-    '</div>';
+      (c.contrato_obs ? linhaInfo('Observações', c.contrato_obs) : '');
   }
 
   function historicoServicos(lista) {
     if (!lista || !lista.length) {
-      return '<div class="card"><p class="dica">Nenhum serviço registrado para este cliente ainda.</p></div>';
+      return '<p class="dica" style="margin:0">Nenhum serviço registrado para este cliente ainda.</p>';
     }
-    return '<div class="card lista">' + lista.map(s => {
+    return '<div class="lista" style="padding:0">' + lista.map(s => {
       const nome = ETAPA[s.etapa] || s.etapa;
       const motivo = s.etapa === 'cancelado' && s.cancelado_motivo
         ? ' · ' + esc(s.cancelado_motivo) : '';
@@ -532,41 +530,61 @@ const Clientes = (() => {
       return erroTela(el, e.message || 'Não deu para abrir o cliente.');
     }
 
+    // Rodada 22: cada assunto num bloco com título (o Irving achou tudo "junto e confuso").
+    const bloco = (ico, titulo, extra, corpo, acoes) =>
+      '<div class="card bloco">' +
+        '<div class="blocoTit">' + Icone.svg(ico) + esc(titulo) + (extra ? '<em>' + esc(extra) + '</em>' : '') + '</div>' +
+        '<div class="blocoCorpo">' + corpo + '</div>' +
+        (acoes ? '<div class="blocoAcoes">' + acoes + '</div>' : '') +
+      '</div>';
+    const zap = String(c.telefone || '').replace(/\D/g, '');
+    const plano = c.plano && c.plano !== 'nenhum' ? (PLANO[c.plano] || c.plano) : 'Sem plano';
+
     el.innerHTML =
-      App.cabecalho(c.nome, 'Cliente') +
-      '<div class="card">' +
+      App.cabecalho('Ficha do cliente', 'Clientes') +
+      '<div class="card cliTopo">' +
+        '<div class="linha">' +
+          '<span class="avatar cliAvatar" aria-hidden="true">' + esc(App.iniciais ? App.iniciais(c.nome) : String(c.nome || '?').slice(0, 2).toUpperCase()) + '</span>' +
+          '<div class="cresce"><b>' + esc(c.nome) + '</b>' +
+            '<span>' + esc(c.pessoa === 'juridica' ? 'Empresa' : 'Pessoa física') + ' · ' + esc(plano) +
+              ' · ' + aps.length + ' aparelho' + (aps.length === 1 ? '' : 's') + '</span></div>' +
+        '</div>' +
+        '<div class="cliAtalhos">' +
+          (zap ? '<a class="miniBt" target="_blank" rel="noopener" href="https://wa.me/' + esc(zap.length <= 11 ? '55' + zap : zap) + '">' + Icone.svg('whatsapp') + ' WhatsApp</a>' : '') +
+          (zap ? '<a class="miniBt" href="tel:' + esc(zap) + '">' + Icone.svg('telefone') + ' Ligar</a>' : '') +
+          (c.endereco ? '<a class="miniBt" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c.endereco) + '">' + Icone.svg('mapa') + ' Mapa</a>' : '') +
+        '</div>' +
+      '</div>' +
+      bloco('clientes', 'Dados do cliente', '',
         linhaInfo('Telefone', c.telefone) +
         linhaInfo('Endereço', c.endereco) +
         linhaInfo('Pessoa', c.pessoa === 'juridica' ? 'Jurídica (empresa)' : 'Física') +
         (c.pessoa === 'juridica'
           ? linhaInfo('Contato no local', c.contato_local)
-          : linhaInfo('Tratamento', c.genero === 'masculino' ? 'Sr.' : c.genero === 'feminino' ? 'Sra.' : 'não informado')) +
+          : linhaInfo('Tratamento', c.genero === 'masculino' ? 'Sr.' : c.genero === 'feminino' ? 'Sra.' : 'não informado')),
+        '<button type="button" class="bt sec2" id="bEditar">Editar dados</button>') +
+      bloco('documento', 'Contrato / plano', plano,
+        planoHTML(c, aps),
+        '<button type="button" class="bt sec2" id="bContrato">Editar contrato</button>' +
+        (c.plano !== 'nenhum' && c.plano
+          ? '<button type="button" class="bt sec2" id="bDocContrato">' + Icone.svg('documento') + ' Contrato em PDF</button>'
+          : '') +
+        (c.plano === 'PMOC'
+          ? '<button type="button" class="bt sec2" id="bPmoc">' + Icone.svg('checagem') + ' Abrir PMOC</button>'
+          : '')) +
+      bloco('aparelhos', 'Aparelhos', String(aps.length),
+        aps.length
+          ? '<div class="lista" style="padding:0">' + aps.map(linhaAparelho).join('') + '</div>'
+          : '<p class="dica" style="margin:0">Nenhum aparelho cadastrado ainda.</p>',
+        '<button type="button" class="bt pri" id="bNovoApa">+ Adicionar aparelho</button>') +
+      bloco('servicos', 'Serviços', String((servicos || []).length),
+        historicoServicos(servicos), '') +
+      bloco('eu', 'Acesso à área do cliente', '',
+        acessoHTML(pes), '') +
+      '<div class="cliPerigo">' +
+        '<button type="button" class="bt sec2" id="bExcluirCli">Excluir este cliente</button>' +
+        '<p class="dica centro">Antes de excluir, o sistema mostra o que usa este cliente.</p>' +
       '</div>' +
-      '<button type="button" class="bt sec2" id="bEditar">Editar dados do cliente</button>' +
-      '<div class="rot">Contrato / plano</div>' +
-      planoHTML(c, aps) +
-      '<button type="button" class="bt sec2" id="bContrato">Editar contrato</button>' +
-      (c.plano !== 'nenhum' && c.plano
-        ? '<button type="button" class="bt sec2" id="bDocContrato">' + Icone.svg('documento') + ' Contrato (imprimir ou salvar em PDF)</button>'
-        : '') +
-      (c.plano === 'PMOC'
-        ? '<button type="button" class="bt sec2" id="bPmoc">' + Icone.svg('checagem') + ' Abrir PMOC</button>'
-        : '') +
-      '<div class="rot">Aparelhos (' + aps.length + ')</div>' +
-      (aps.length
-        ? '<div class="card lista">' + aps.map(linhaAparelho).join('') + '</div>'
-        : '<div class="card"><p class="dica">Nenhum aparelho cadastrado ainda.</p></div>') +
-      '<button type="button" class="bt sec2" id="bNovoApa">+ Adicionar aparelho</button>' +
-      '<div class="rot">Histórico de serviços</div>' +
-      historicoServicos(servicos) +
-      '<div class="rot">Acesso</div>' +
-      acessoHTML(pes) +
-      '<div class="rot">Etiquetas</div>' +
-      '<button type="button" class="bt sec2" id="bEtiquetas">' + Icone.svg('etiqueta') + ' Imprimir etiquetas</button>' +
-      '<p class="dica centro">A4 com o QR, o código, o logo e o telefone da NG.</p>' +
-      '<div class="rot">Excluir</div>' +
-      '<button type="button" class="bt sec2" id="bExcluirCli">Excluir este cliente</button>' +
-      '<p class="dica centro">Antes de excluir, o sistema mostra o que usa este cliente.</p>' +
       '<button type="button" class="bt sec2" id="bVoltar">Voltar para a lista</button>' +
       '<div id="mCliente" class="msg hide" role="alert"></div>';
 
@@ -617,19 +635,6 @@ const Clientes = (() => {
     if (bAtivarCli) bAtivarCli.addEventListener('click', () =>
       ativarAcessoCliente(c, pes, bAtivarCli.dataset.novo === '1', bAtivarCli));
 
-    const bEtq = el.querySelector('#bEtiquetas');
-    bEtq.addEventListener('click', async () => {
-      m.className = 'msg hide';
-      bEtq.disabled = true;
-      try {
-        await Ficha.etiquetas(c.id, c.nome);
-      } catch (e) {
-        m.textContent = e.message || 'Não deu para montar as etiquetas.';
-        m.className = 'msg err';
-      } finally {
-        bEtq.disabled = false;
-      }
-    });
   }
 
   App.registrar({

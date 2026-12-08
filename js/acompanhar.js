@@ -1,7 +1,7 @@
 /* =====================================================================================
    acompanhar.js — a página pública do andamento do serviço (tarefa 21).
    Endereço: #s/<código>. Funciona SEM login: o banco devolve só o necessário, com o
-   nome e o endereço cobertos. Nada de valor, telefone do cliente ou checklist.
+   nome coberto e sem endereço. Nada de valor, telefone do cliente ou checklist.
    Atualiza sozinha a cada 30 s e quando a pessoa volta para a aba.
    O mesmo arquivo tem o "Compartilhar andamento" usado pelo escritório e pelo cliente.
    ===================================================================================== */
@@ -81,7 +81,8 @@ const Acomp = (() => {
       '<div class="card centro">' +
         '<span class="selo ' + (COR[r.etapa] || 'info') + ' qrCod">' + esc(ETAPA[r.etapa] || r.etapa) + '</span>' +
         '<h2 class="qrTipo">Acompanhe o seu serviço</h2>' +
-        '<div class="qrSub">' + esc(r.cliente || 'Cliente') + (r.endereco ? ' · ' + esc(r.endereco) : '') + '</div>' +
+        // Endereço saiu de vez (pedido do Irving): o link pode ser repassado e não deve dizer onde é.
+        '<div class="qrSub">' + esc(r.cliente || 'Cliente') + '</div>' +
         '<p class="recado">' + esc(r.descricao || 'Serviço da NG Ar Condicionado') + '</p>' +
         '<div class="qrDatas">' +
           '<div><span>Data</span><b>' + (r.data ? dataHora(r.data) : 'a marcar') + '</b></div>' +
@@ -97,7 +98,7 @@ const Acomp = (() => {
         : '<div class="card">' + Inicio.timeline(r.etapa) + '</div>') +
       aparelhosHTML(r.aparelhos) +
       whatsappHTML(cli) +
-      '<p class="qrNota">Esta página mostra só o andamento. Nome e endereço aparecem cobertos. ' +
+      '<p class="qrNota">Esta página mostra só o andamento. O nome aparece coberto e o endereço não aparece. ' +
         'Atualiza sozinha de tempos em tempos.</p>' +
       (cli.nome ? '<p class="qrNota">' + esc(cli.nome) + '</p>' : '')
     );

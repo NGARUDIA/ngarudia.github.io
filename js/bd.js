@@ -35,6 +35,8 @@ const BD = (() => {
     else if (/rate limit|too many/i.test(m)) txt = 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.';
     else if (/duplicate key|unique constraint/i.test(m)) txt = 'Já existe um cadastro com esse nome. Confira a lista e escolha outro.';
     else if (/failed to fetch|networkerror|load failed/i.test(m)) txt = 'Sem conexão com o banco. Confira a internet e tente de novo.';
+    else if (/should be different/i.test(m)) txt = 'A senha nova precisa ser diferente da senha atual.';
+    else if (/password should be at least|weak password|weak_password/i.test(m)) txt = 'Senha fraca. Use pelo menos 8 letras e números.';
     else if (/jwt expired|invalid jwt|session.*(missing|not found)/i.test(m)) txt = 'Sua sessão venceu. Entre de novo.';
     const erro = new Error(txt);
     erro.original = m;
@@ -200,14 +202,26 @@ const BD = (() => {
     return data || [];
   }
 
-  // A etiqueta ativa de um aparelho (null quando ele ainda não tem).
-  async function etiquetaDoAparelho(aparelhoId) {
+  // As etiquetas ligadas a um aparelho (rodada 22: pode ter mais de uma). Lista vazia = nenhuma.
+  async function etiquetasDoAparelho(aparelhoId) {
     precisa();
     const { data, error } = await cli.from('etiquetas')
-      .select('codigo')
+      .select('codigo,vinculada_em')
       .eq('aparelho_id', aparelhoId)
-      .eq('ativa', true)
-      .maybeSingle();
+      .order('vinculada_em', { ascending: true });
+    if (error) throw traduz(error);
+    return data || [];
+  }
+  // Compatibilidade: a primeira etiqueta (ou null).
+  async function etiquetaDoAparelho(aparelhoId) {
+    const l = await etiquetasDoAparelho(aparelhoId);
+    return l[0] || null;
+  }
+
+  // Solta uma etiqueta ligada no aparelho errado (só o escritório; o banco confere).
+  async function etiquetaSoltar(codigo) {
+    precisa();
+    const { data, error } = await cli.rpc('etiqueta_soltar', { p_codigo: String(codigo || '') });
     if (error) throw traduz(error);
     return data;
   }
@@ -950,7 +964,7 @@ const BD = (() => {
     return data;
   }
 
-  // Página pública do andamento: devolve o serviço com nome e endereço cobertos, ou null.
+  // Página pública do andamento: devolve o serviço com o nome coberto e sem endereço, ou null.
   async function acompanhar(codigo) {
     precisa();
     const { data, error } = await cli.rpc('servico_acompanhar', { p_codigo: String(codigo || '').trim() });
@@ -1132,7 +1146,7 @@ const BD = (() => {
     clausulas, clausulaSalvar, clausulaExcluir, tiposChecklist, tipoChecklistCriar,
     modelosTodos, modeloSalvar, checklistItemExcluir,
     siteDados, pedidoSite,
-    etiquetasGerar, etiquetaVincular, etiquetasLivres, etiquetaDoAparelho,
+    etiquetasGerar, etiquetaVincular, etiquetasLivres, etiquetaDoAparelho, etiquetasDoAparelho, etiquetaSoltar,
     clientes, cliente, quadroDados, servicoCriar, servicoSalvar,
     clienteSalvar, contratoSalvar, aparelhoCriar, aparelhosTodos,
     pmocClientes, pmocDados, aparelhoChecklist, planoItemPeriodo,

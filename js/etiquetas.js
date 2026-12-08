@@ -3,7 +3,8 @@
      1) IMPRESSÃO: a folha A4 (3 × 4) das etiquetas dos aparelhos (a de sempre) e da
         cartela em branco, com o texto "Aponte a câmera" no lugar do tipo/local.
      2) LIGAÇÃO: ler um QR livre e escolher a qual aparelho ele pertence, com a opção
-        de cadastrar um aparelho novo ali mesmo.
+        de cadastrar um aparelho novo ali mesmo. Um aparelho pode ter várias etiquetas
+        (rodada 22): ligar outra só acrescenta, não troca.
    Quem pode o quê continua no banco (11-etiquetas.sql): a tela só chama as funções.
    ===================================================================================== */
 const Etiquetas = (() => {
@@ -249,22 +250,8 @@ const Etiquetas = (() => {
       sucesso(j, r, o, nota);
     } catch (e) {
       botoes.forEach(b => { b.disabled = false; });
-      const antiga = /já tem a etiqueta\s+(NG-\d+)/i.exec(String(e.message || ''));
-      if (antiga) { confirmarTroca(j, codigo, ap, o, antiga[1], nota); return; }
       mensagem(j, e.message || 'Não deu para ligar a etiqueta.');
     }
-  }
-
-  function confirmarTroca(j, codigo, ap, o, antiga, nota) {
-    j.el.innerHTML = titulo(codigo) +
-      '<p class="dica">O aparelho <b>' + esc(ap.codigo) + '</b> já tem a etiqueta <b>' + esc(antiga) + '</b>.</p>' +
-      '<p class="dica">Se trocar, a etiqueta ' + esc(antiga) + ' fica inativa.</p>' +
-      '<div id="eMsg" class="msg hide" role="alert"></div>' +
-      '<button type="button" class="bt pri" id="eTrocar">Trocar pela etiqueta ' + esc(codigo) + '</button>' +
-      '<button type="button" class="bt sec2" id="eCancelar">Cancelar</button>';
-    j.el.querySelector('#eTrocar').addEventListener('click', () =>
-      vincular(j, codigo, ap, o, true, nota));
-    j.el.querySelector('#eCancelar').addEventListener('click', j.fechar);
   }
 
   function sucesso(j, r, o, nota) {
@@ -274,7 +261,7 @@ const Etiquetas = (() => {
         '<h2>Etiqueta ligada</h2>' +
         '<p class="dica">A etiqueta <b>' + esc(r.codigo) + '</b> agora abre o aparelho <b>' +
           esc(r.aparelho) + '</b>.</p>' +
-        (r.trocada ? '<p class="dica">A etiqueta ' + esc(r.trocada) + ' ficou inativa.</p>' : '') +
+        (r.total > 1 ? '<p class="dica">Este aparelho agora tem ' + esc(String(r.total)) + ' etiquetas. Todas abrem a mesma ficha.</p>' : '') +
         (nota ? '<p class="dica">' + esc(nota) + '</p>' : '') +
       '</div>' +
       '<button type="button" class="bt pri" id="eAbrir">Abrir a ficha do aparelho</button>' +

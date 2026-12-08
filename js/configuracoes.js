@@ -208,6 +208,8 @@ const Configuracoes = (() => {
     const n = Number(e.validade_orcamento) || 7;
     const corpo = corpoEl();
     corpo.innerHTML =
+      // O espaço do Drive fica no topo: o alerta precisa aparecer sem rolar a tela.
+      '<div class="card" id="cfgDrive"><p class="dica" style="margin:0">Conferindo o espaço do Drive…</p></div>' +
       '<p class="dica cfgRecado">' + Icone.svg('globo') + ' Telefone, WhatsApp, endereço e Instagram aparecem no site.</p>' +
       '<div class="card">' +
         campoEmp('Nome da empresa', 'nome', e.nome) +
@@ -282,6 +284,53 @@ const Configuracoes = (() => {
     });
 
     ligaLogo();
+    espacoDrive();
+  }
+
+  // ---------- Espaço do Drive (fotos e assinaturas) ----------
+  // As fotos do técnico vão para o Drive da conta do ajudante. Se ele encher, o Google recusa
+  // os arquivos e eles ficam presos na fila do celular. O alerta aparece a partir de 80%.
+  function bytesTexto(b) {
+    const gb = Number(b || 0) / 1073741824;
+    if (gb >= 1) return gb.toFixed(gb >= 10 ? 0 : 1).replace('.', ',') + ' GB';
+    return Math.round(Number(b || 0) / 1048576) + ' MB';
+  }
+
+  async function espacoDrive() {
+    const box = elAtual && elAtual.querySelector('#cfgDrive');
+    if (!box) return;
+    if (!BD.ajudanteLigado) {
+      box.innerHTML = '<p class="dica" style="margin:0">O ajudante (Google) ainda não está ligado.</p>';
+      return;
+    }
+    let r;
+    try { r = await BD.ajudante('espacoDrive', {}); }
+    catch (e) {
+      box.innerHTML = '<p class="dica" style="margin:0">Não deu para conferir o Drive agora. ' +
+        (/desconhecida/i.test(e.message || '') ? 'Falta publicar a versão nova do ajudante.' : esc(e.message || '')) + '</p>';
+      return;
+    }
+    if (!document.contains(box)) return;
+    const limite = Number(r && r.limite) || 0;
+    if (!limite) {
+      box.innerHTML = '<div class="linha"><div class="cresce"><b>' + bytesTexto(r && r.usado) + ' usados</b>' +
+        '<span>Esta conta do Google não tem limite de espaço.</span></div></div>';
+      return;
+    }
+    const pct = Number(r.pct) || 0;
+    const nivel = pct >= 95 ? 'ruim' : pct >= 80 ? 'atencao' : '';
+    box.innerHTML =
+      (nivel
+        ? '<div class="msg ' + (nivel === 'ruim' ? 'err' : 'atencao') + '" role="alert" style="margin-top:0">' +
+            (nivel === 'ruim'
+              ? 'O Drive está quase cheio. As fotos do técnico podem parar de subir. Libere espaço ou aumente o plano do Google.'
+              : 'O Drive já passou de 80%. Vale liberar espaço ou aumentar o plano do Google logo.') +
+          '</div>'
+        : '') +
+      '<div class="linha"><div class="cresce"><b>Espaço do Drive: ' + bytesTexto(r.usado) + ' de ' + bytesTexto(limite) + '</b>' +
+        '<span>' + String(pct).replace('.', ',') + '% usado · sobram ' + bytesTexto(r.livre) + '</span></div></div>' +
+      '<div class="barraUso ' + nivel + '"><i style="width:' + Math.min(100, pct) + '%"></i></div>' +
+      '<p class="dica" style="margin-top:6px">Fotos e assinaturas dos serviços ficam neste Drive.</p>';
   }
 
   function ligaLogo() {

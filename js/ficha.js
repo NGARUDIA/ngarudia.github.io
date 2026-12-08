@@ -2,9 +2,10 @@
    ficha.js — a ficha completa de um aparelho (depois do login).
    Abre pelo QR da etiqueta (#a/NG-0042, livre ou ligada) ou por um link, e mostra:
      • tipo, local, cliente, situação, última e próxima manutenção;
-     • a etiqueta ligada e, se ainda não tem, o botão "Ligar etiqueta" (câmera);
+     • as etiquetas ligadas (pode ter mais de uma) e o botão "Ligar etiqueta" (câmera).
+       Só a pessoa liga etiqueta: o sistema nunca cria uma sozinho para o aparelho;
      • o histórico de serviços do aparelho;
-     • para o escritório: o botão "Imprimir etiquetas" (A4, todos os aparelhos do cliente).
+     • para o escritório: soltar uma etiqueta ligada no aparelho errado.
    A RLS do banco decide o que cada papel vê: o cliente só abre o que é dele.
    ===================================================================================== */
 const Ficha = (() => {
@@ -34,7 +35,7 @@ const Ficha = (() => {
     ).join('') + '</div>';
   }
 
-  function desenha(el, ctx, a, servicos, etiqueta) {
+  function desenha(el, ctx, a, servicos, etiquetas) {
     const escritorio = ctx.usuario.papel === 'escritorio';
     const tecnico = ctx.usuario.papel === 'tecnico';
     const dias = App.diasAte(a.proxima);
@@ -52,19 +53,23 @@ const Ficha = (() => {
       '</div>' +
       ((escritorio || tecnico)
         ? '<div class="card">' +
-            '<div class="linha"><div class="cresce"><b>Etiqueta do QR</b><span>' +
-              (etiqueta ? App.esc(etiqueta.codigo) : 'ainda não tem etiqueta ligada') +
+            '<div class="linha"><div class="cresce"><b>Etiquetas do QR</b><span>' +
+              (etiquetas.length
+                ? etiquetas.length + (etiquetas.length === 1 ? ' etiqueta ligada' : ' etiquetas ligadas')
+                : 'nenhuma etiqueta ligada ainda') +
             '</span></div></div>' +
-            (etiqueta ? '' : '<p class="dica" style="margin-bottom:0">Leia uma etiqueta em branco da cartela e ligue a este aparelho.</p>') +
+            (etiquetas.length
+              ? '<div class="etqLista">' + etiquetas.map(e => '<span class="etqChip">' + App.esc(e.codigo) + '</span>').join('') + '</div>'
+              : '<p class="dica" style="margin-bottom:0">Leia uma etiqueta em branco da cartela e ligue a este aparelho.</p>') +
           '</div>' +
-          (etiqueta ? '' : '<button type="button" class="bt sec2" id="bLigarEtiqueta">' + Icone.svg('etiqueta') + ' Ligar etiqueta (ler QR)</button>')
+          '<button type="button" class="bt sec2" id="bLigarEtiqueta">' + Icone.svg('etiqueta') + ' ' +
+            (etiquetas.length ? 'Ligar mais uma etiqueta (ler QR)' : 'Ligar etiqueta (ler QR)') + '</button>' +
+          (escritorio && etiquetas.length
+            ? '<button type="button" class="bt sec2" id="bSoltarEtiqueta">Soltar uma etiqueta ligada errado</button>'
+            : '')
         : '') +
       '<div class="rot">Histórico</div>' +
       historico(servicos) +
-      (escritorio
-        ? '<button type="button" class="bt pri" id="bEtiquetas">' + Icone.svg('etiqueta') + ' Imprimir etiquetas</button>' +
-          '<p class="dica centro">Imprime as etiquetas de todos os aparelhos deste cliente, em A4.</p>'
-        : '') +
       (escritorio
         ? '<button type="button" class="bt sec2" id="bExcluirApa">Excluir este aparelho</button>'
         : '') +
@@ -110,22 +115,20 @@ const Ficha = (() => {
       });
     }
 
-    const bEtq = el.querySelector('#bEtiquetas');
-    if (bEtq) {
-      bEtq.addEventListener('click', async () => {
+    // Escritório: solta uma etiqueta que foi ligada no aparelho errado (ela volta a ficar livre).
+    const bSoltar = el.querySelector('#bSoltarEtiqueta');
+    if (bSoltar) bSoltar.addEventListener('click', () => {
+      App.menuFlutuante(bSoltar, etiquetas.map(e => ({ v: e.codigo, t: e.codigo, d: 'volta a ficar livre' })), '', async cod => {
         const m = el.querySelector('#mFicha');
-        const erro = txt => { m.textContent = txt; m.className = 'msg err'; };
-        m.className = 'msg hide';
-        bEtq.disabled = true;
         try {
-          await imprimirEtiquetas(a.cliente_id, a.cliente);
+          await App.ocupado(BD.etiquetaSoltar(cod), 'Soltando a etiqueta…');
+          App.ir('aparelho', { codigo: a.codigo });
         } catch (e) {
-          erro(e.message || 'Não deu para montar as etiquetas.');
-        } finally {
-          bEtq.disabled = false;
+          m.textContent = e.message || 'Não deu para soltar a etiqueta.';
+          m.className = 'msg err';
         }
       });
-    }
+    });
   }
 
   async function abrir(el, ctx, args) {
@@ -162,14 +165,14 @@ const Ficha = (() => {
     try { servicos = await BD.servicosDoAparelho(a.id); }
     catch (e) { /* sem histórico, a ficha continua útil */ }
 
-    // A etiqueta ligada (tarefa 09). Cliente não precisa: ele não liga etiqueta.
-    let etiqueta = null;
+    // As etiquetas ligadas (pode ter mais de uma). Cliente não precisa: ele não liga etiqueta.
+    let etiquetas = [];
     if (ctx.usuario.papel !== 'cliente') {
-      try { etiqueta = await BD.etiquetaDoAparelho(a.id); }
+      try { etiquetas = await BD.etiquetasDoAparelho(a.id); }
       catch (e) { /* sem o sql/11-etiquetas.sql a ficha continua abrindo */ }
     }
 
-    desenha(el, ctx, a, servicos, etiqueta);
+    desenha(el, ctx, a, servicos, etiquetas);
   }
 
   // ---------- Etiquetas ----------

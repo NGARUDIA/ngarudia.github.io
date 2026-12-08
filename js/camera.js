@@ -71,6 +71,60 @@ const Camera = (() => {
     lendo = false;
   }
 
+  // ---------- câmera traseira e o botão "Trocar câmera" ----------
+  const CHAVE_CAM = 'ng_camera_id';
+
+  function ligar(deviceId) {
+    return navigator.mediaDevices.getUserMedia({
+      video: deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } },
+      audio: false
+    });
+  }
+  function pararStream() {
+    if (stream) { try { stream.getTracks().forEach(t => t.stop()); } catch (e) { /* já parada */ } }
+    stream = null;
+  }
+  async function mostrar() {
+    video.srcObject = stream;
+    try { await video.play(); } catch (e) { /* o autoplay resolve */ }
+  }
+  function trilha(st) { return st && st.getVideoTracks ? st.getVideoTracks()[0] : null; }
+  function frontal(st) {
+    const t = trilha(st);
+    let f = '';
+    try { f = (t.getSettings && t.getSettings().facingMode) || ''; } catch (e) { f = ''; }
+    if (f) return f === 'user';
+    return /front|frontal|user|facetime/i.test((t && t.label) || '');
+  }
+  async function cameras() {
+    try { return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); }
+    catch (e) { return []; }
+  }
+  // O botão só aparece quando o aparelho tem mais de uma câmera.
+  async function mostraTrocar() {
+    const b = box && box.querySelector('#camTrocar');
+    if (!b) return;
+    const lista = await cameras();
+    b.classList.toggle('hide', lista.length < 2);
+  }
+  async function trocar() {
+    const lista = await cameras();
+    if (lista.length < 2 || !video) return;
+    const t = trilha(stream);
+    let atual = '';
+    try { atual = (t && t.getSettings && t.getSettings().deviceId) || ''; } catch (e) { atual = ''; }
+    const i = lista.findIndex(d => d.deviceId === atual);
+    const prox = lista[(i + 1) % lista.length];
+    try {
+      pararStream();
+      stream = await ligar(prox.deviceId);
+      await mostrar();
+      try { localStorage.setItem(CHAVE_CAM, prox.deviceId); } catch (e) { /* sem localStorage */ }
+    } catch (e) {
+      msg('Não deu para trocar de câmera. Feche e abra de novo.', 'err');
+    }
+  }
+
   async function abrirCamera() {
     if (!video) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -82,15 +136,22 @@ const Camera = (() => {
       return;
     }
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
-        audio: false
-      });
-      video.srcObject = stream;
-      try { await video.play(); } catch (e) { /* o autoplay resolve */ }
+      // A câmera escolhida da última vez (botão "Trocar câmera") ou a traseira.
+      let salvo = null;
+      try { salvo = localStorage.getItem(CHAVE_CAM); } catch (e) { /* sem localStorage */ }
+      try { stream = await ligar(salvo); }
+      catch (e) { if (!salvo) throw e; stream = await ligar(null); }
+      // Alguns Android ignoram o "environment" e abrem a frontal. Depois da permissão os nomes
+      // das câmeras aparecem: se abriu a da frente, troca sozinho pela de trás.
+      if (!salvo && frontal(stream)) {
+        const tras = (await cameras()).find(d => /back|rear|tras|environment|traseira/i.test(d.label));
+        if (tras) { pararStream(); stream = await ligar(tras.deviceId); }
+      }
+      await mostrar();
       detector = new window.BarcodeDetector({ formats: ['qr_code'] });
       msg('Aponte a câmera para o QR da etiqueta.', 'info');
       timer = setInterval(lerFrame, 400);
+      mostraTrocar();
     } catch (e) {
       const nome = String((e && e.name) || '');
       if (nome === 'NotAllowedError' || nome === 'SecurityError') {
@@ -125,12 +186,14 @@ const Camera = (() => {
           '<input id="camCodigo" placeholder="NG-0042" autocapitalize="characters" autocomplete="off">' +
           '<button type="submit" class="bt pri">Usar este código</button>' +
         '</form>' +
+        '<button type="button" class="bt sec2 hide" id="camTrocar">Trocar câmera (frente/trás)</button>' +
         '<button type="button" class="bt sec2" data-cam-fechar>Fechar</button>' +
       '</div>';
     document.body.appendChild(box);
 
     video = box.querySelector('#camVideo');
     box.querySelector('[data-cam-fechar]').addEventListener('click', () => fechar());
+    box.querySelector('#camTrocar').addEventListener('click', trocar);
     box.querySelector('#camForm').addEventListener('submit', ev => {
       ev.preventDefault();
       const codigo = codigoDe(box.querySelector('#camCodigo').value);

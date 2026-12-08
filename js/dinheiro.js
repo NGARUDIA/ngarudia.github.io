@@ -132,16 +132,31 @@ const Dinheiro = (() => {
   }
 
   // ---------- peças da tela ----------
+  // Rodada 22 (visual): o saldo em destaque, entradas e saídas embaixo com uma barra que
+  // mostra a proporção entre as duas, e o que ainda está em aberto (a receber / a pagar).
   function kpisHTML() {
     const pagosMes = (dados.doMes || []).filter(d => d.pago);
     const entradas = soma(pagosMes.filter(ehEntrada));
     const saidas = soma(pagosMes.filter(d => !ehEntrada(d)));
     const saldo = entradas - saidas;
-    return '<div class="finKpis">' +
-      '<div class="finKpi ent"><span>Entradas</span><b>' + esc(valorHTML(entradas)) + '</b></div>' +
-      '<div class="finKpi sai"><span>Saídas</span><b>' + esc(valorHTML(saidas)) + '</b></div>' +
-      '<div class="finKpi saldo"><span>Saldo</span><b>' + esc(valorHTML(saldo)) + '</b></div>' +
-    '</div>';
+    const abertos = dados.abertos || [];
+    const aReceber = soma(abertos.filter(ehEntrada));
+    const aPagar = soma(abertos.filter(d => !ehEntrada(d)));
+    const atrasados = abertos.filter(atrasado).length;
+    const pct = entradas + saidas > 0 ? Math.round((entradas / (entradas + saidas)) * 100) : 50;
+    return '<div class="finSaldo ' + (saldo < 0 ? 'neg' : 'pos') + '">' +
+        '<span>Saldo do mês</span><b>' + esc(valorHTML(saldo)) + '</b>' +
+      '</div>' +
+      '<div class="finKpis">' +
+        '<div class="finKpi ent"><span>' + Icone.svg('entrada') + ' Entradas</span><b>' + esc(valorHTML(entradas)) + '</b></div>' +
+        '<div class="finKpi sai"><span>' + Icone.svg('saida') + ' Saídas</span><b>' + esc(valorHTML(saidas)) + '</b></div>' +
+      '</div>' +
+      '<div class="finBarra" aria-hidden="true"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="finAberto">' +
+        '<span>A receber <b>' + esc(valorHTML(aReceber)) + '</b></span>' +
+        '<span>A pagar <b>' + esc(valorHTML(aPagar)) + '</b></span>' +
+        (atrasados ? '<span class="selo ruim">' + atrasados + ' atrasado' + (atrasados > 1 ? 's' : '') + '</span>' : '') +
+      '</div>';
   }
 
   function linhaHTML(d) {
@@ -163,12 +178,14 @@ const Dinheiro = (() => {
     '</button>';
   }
 
-  function secaoHTML(titulo, lista) {
+  function secaoHTML(titulo, lista, ico, tom) {
     const total = soma(lista);
-    return '<div class="finSec"><h3>' + esc(titulo) + '</h3>' +
-      (lista.length ? '<span>' + esc(valorHTML(total)) + '</span>' : '') + '</div>' +
-      '<div class="card finLista">' +
-        (lista.length ? lista.map(linhaHTML).join('') : '<p class="finVazio">Nada aqui.</p>') +
+    return '<div class="card bloco finBloco ' + (tom || '') + '">' +
+        '<div class="blocoTit">' + Icone.svg(ico || 'dinheiro') + esc(titulo) +
+          '<em>' + lista.length + (lista.length ? ' · ' + esc(valorHTML(total)) : '') + '</em></div>' +
+        '<div class="finLista">' +
+          (lista.length ? lista.map(linhaHTML).join('') : '<p class="finVazio">Nada aqui.</p>') +
+        '</div>' +
       '</div>';
   }
 
@@ -201,9 +218,9 @@ const Dinheiro = (() => {
         '<button type="button" class="bt finSai" id="finSaida">' + Icone.svg('saida') + ' Saída</button>' +
       '</div>' +
       avisoHTML() +
-      secaoHTML('A receber', aReceber) +
-      secaoHTML('A pagar', aPagar) +
-      secaoHTML('Pagos em ' + nomeMes(mes), pagos) +
+      secaoHTML('A receber', aReceber, 'entrada', 'ent') +
+      secaoHTML('A pagar', aPagar, 'saida', 'sai') +
+      secaoHTML('Pagos em ' + nomeMes(mes), pagos, 'ok', 'pago') +
       '<button type="button" class="bt sec2" id="finContador">' +
         Icone.svg('documento') + ' Relatório do contador</button>' +
       '<p class="dica centro">Toque em um lançamento para editar, marcar como pago, ' +

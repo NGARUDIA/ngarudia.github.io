@@ -148,20 +148,66 @@ const App = (() => {
 
   // ---------- Janela por cima da tela (quadro e clientes usam a mesma) ----------
   // Fecha no X, no clique fora e na tecla Esc. O conteúdo é montado por quem chama.
-  function janela(html) {
+  // opcoes.fixa = true: sem X, sem Esc e sem clique fora (só fecha pelo botão da própria janela).
+  function janela(html, opcoes) {
+    const fixa = !!(opcoes && opcoes.fixa);
     const fundo = document.createElement('div');
     fundo.className = 'janelaFundo';
     fundo.innerHTML = '<div class="janela" role="dialog" aria-modal="true">' +
-      '<button type="button" class="janelaX" aria-label="Fechar">' + Icone.svg('fechar') + '</button>' +
+      (fixa ? '' : '<button type="button" class="janelaX" aria-label="Fechar">' + Icone.svg('fechar') + '</button>') +
       '<div class="janelaCorpo">' + html + '</div></div>';
     document.body.appendChild(fundo);
     const corpo = fundo.querySelector('.janelaCorpo');
     const fechar = () => { fundo.remove(); document.removeEventListener('keydown', tecla); };
-    function tecla(ev) { if (ev.key === 'Escape') fechar(); }
+    function tecla(ev) { if (ev.key === 'Escape' && !fixa) fechar(); }
     document.addEventListener('keydown', tecla);
-    fundo.addEventListener('click', ev => { if (ev.target === fundo) fechar(); });
-    fundo.querySelector('.janelaX').addEventListener('click', fechar);
+    if (!fixa) {
+      fundo.addEventListener('click', ev => { if (ev.target === fundo) fechar(); });
+      fundo.querySelector('.janelaX').addEventListener('click', fechar);
+    }
     return { el: corpo, fechar };
+  }
+
+  // ---------- Senha provisória: troca obrigatória no primeiro acesso ----------
+  // Quem recebeu uma senha do escritório (conta nova ou "Redefinir senha") entra com
+  // trocar_senha = true. Antes de usar o sistema, a pessoa cria a senha dela. Vale para
+  // cliente, técnico e escritório. "Sair" fica disponível para quem entrou na conta errada.
+  function senhaObrigatoria(u) {
+    const j = janela(
+      '<div class="sobreLogo"><span class="ng-logo" data-marca style="--size:.6"></span></div>' +
+      '<h2>Crie a sua senha</h2>' +
+      '<p class="dica" style="margin-top:4px">Olá, ' + esc(String(u.nome || u.usuario || '').split(' ')[0]) +
+        '! Você entrou com uma senha provisória. Escolha uma senha sua para continuar (pelo menos 8 letras ou números).</p>' +
+      '<label for="soNova">Senha nova</label>' +
+      '<input id="soNova" type="password" autocomplete="new-password">' +
+      '<label for="soRepete">Repita a senha nova</label>' +
+      '<input id="soRepete" type="password" autocomplete="new-password">' +
+      '<div class="msg hide" id="soMsg" role="alert"></div>' +
+      '<button type="button" class="bt pri" id="soSalvar">Salvar e entrar</button>' +
+      '<button type="button" class="bt sec2" id="soSair">Sair</button>',
+      { fixa: true }
+    );
+    if (typeof Marca !== 'undefined') Marca.desenhar(j.el);
+    const m = j.el.querySelector('#soMsg');
+    const b = j.el.querySelector('#soSalvar');
+    const erro = t => { m.className = 'msg err'; m.textContent = t; };
+    j.el.querySelector('#soSair').addEventListener('click', () => { j.fechar(); Login.sair(); });
+    b.addEventListener('click', async () => {
+      const s1 = j.el.querySelector('#soNova').value;
+      if (s1.length < 8) return erro('A senha nova precisa de pelo menos 8 letras ou números.');
+      if (s1 !== j.el.querySelector('#soRepete').value) return erro('As duas senhas não são iguais.');
+      b.disabled = true;
+      try {
+        await ocupado(BD.minhaSenha(s1), 'Salvando a sua senha…');
+        u.trocar_senha = false;
+        j.fechar();
+        if (vistaId === 'eu') ir('eu');
+      } catch (e) {
+        b.disabled = false;
+        erro(e.message || 'Não deu para salvar a senha. Confira a internet e tente de novo.');
+      }
+    });
+    try { j.el.querySelector('#soNova').focus(); } catch (e) { /* teclado opcional */ }
   }
 
   // ---------- Excluir com avisos (tarefa 17) ----------
@@ -225,6 +271,7 @@ const App = (() => {
     j.el.innerHTML = '<div class="sobre">' +
       '<div class="sobreLogo"><span class="ng-logo" data-marca data-txt="1" style="--size:.8"></span></div>' +
       '<h2>Sistema NG</h2>' +
+      '<div id="sbVersao" class="msg info" role="status">Versão ' + esc(CFG.VERSAO) + ' · conferindo se é a mais nova…</div>' +
       '<div class="card">' +
         linha('Versão', CFG.VERSAO) +
         linha('Empresa', (e && e.nome) || 'NG Ar Condicionado') +
@@ -238,6 +285,50 @@ const App = (() => {
       '<button type="button" class="bt sec2" id="sbFechar">Fechar</button></div>';
     if (typeof Marca !== 'undefined') Marca.desenhar(j.el);
     j.el.querySelector('#sbFechar').addEventListener('click', j.fechar);
+    indicadorVersao(j.el.querySelector('#sbVersao'));
+  }
+
+  // ---------- Versão atualizada? ----------
+  // Lê o config.js publicado (sem cache) e compara com a versão que está rodando agora.
+  // Se o site já tem uma versão mais nova, oferece "Atualizar agora": baixa de novo os
+  // arquivos da tela (ignorando a cópia guardada pelo navegador) e recarrega.
+  async function versaoPublicada() {
+    const r = await fetch('js/config.js?nc=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('sem resposta');
+    const m = /VERSAO:\s*'([^']+)'/.exec(await r.text());
+    return m ? m[1] : null;
+  }
+
+  async function atualizarAgora() {
+    const locais = [].slice.call(document.querySelectorAll('script[src], link[rel="stylesheet"][href]'))
+      .map(e => e.src || e.href)
+      .filter(u => u && u.indexOf(location.origin) === 0);
+    locais.push(location.href.split('#')[0]);
+    await Promise.all(locais.map(u => fetch(u, { cache: 'reload' }).catch(() => null)));
+    location.reload();
+  }
+
+  async function indicadorVersao(box) {
+    if (!box) return;
+    let nova = null;
+    try { nova = await versaoPublicada(); } catch (e) { nova = null; }
+    if (!document.contains(box)) return;
+    if (!nova) {
+      box.className = 'msg atencao';
+      box.textContent = 'Versão ' + CFG.VERSAO + ' · não deu para conferir agora (sem internet?).';
+      return;
+    }
+    if (nova === CFG.VERSAO) {
+      box.className = 'msg ok';
+      box.textContent = '✓ Versão ' + CFG.VERSAO + ' · está atualizada.';
+      return;
+    }
+    box.className = 'msg atencao';
+    box.innerHTML = 'Tem versão nova: <b>' + esc(nova) + '</b> (aberta agora: ' + esc(CFG.VERSAO) + ').' +
+      '<button type="button" class="bt pri" id="sbAtualizar" style="margin-top:10px">Atualizar agora</button>';
+    box.querySelector('#sbAtualizar').addEventListener('click', () => {
+      ocupado(atualizarAgora(), 'Baixando a versão nova…');
+    });
   }
 
   // ---------- o menu da pessoa (toque no nome, no alto) ----------
@@ -285,6 +376,7 @@ const App = (() => {
     const codigo = codigoDoHash();
     if (codigo) ir('aparelho', { codigo: codigo });
     else ir(destinoDe(u.papel));
+    if (u.trocar_senha) senhaObrigatoria(u);
   }
 
   function desenhaMenu() {
@@ -562,7 +654,7 @@ const App = (() => {
   return {
     registrar, abrir, ir, parar, verSite, sobre, esc, cabecalho, vazio, destinoDe,
     codigoDoHash, codigoAcompanharDoHash, dataBR, diasAte, selo, anel, dinheiro, numero, normaliza, janela, roleta,
-    menuFlutuante, excluirComAvisos, ocupado,
+    menuFlutuante, excluirComAvisos, ocupado, iniciais,
     ctx: () => ctx
   };
 })();

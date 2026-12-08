@@ -2,8 +2,8 @@
    quadro.js — a tela inicial do escritório (Thais).
    Um quadro só, da esquerda para a direita: Pedido → Orçamento → Agendado → Em campo →
    Concluído. "Pago" fica na tela do Dinheiro (por isso não aparece aqui).
-   • No celular (≤600px) o quadro mostra uma etapa por vez (chips no topo) e o cartão tem o
-     botão Mover no lugar do arraste.
+   • No celular (≤600px) o quadro mostra uma etapa por vez (chips no topo). Deslizar o cartão
+     para a direita leva para a próxima etapa; para a esquerda, volta uma. O botão Mover continua.
    • Arrastar o cartão muda a etapa, só na horizontal (mouse ou dedo), e o sistema pergunta
      antes de mudar. Tocar no cartão abre a janela, que também tem os botões de etapa.
    • "+ Novo serviço": cliente, aparelho(s), o que fazer, data e técnico (os dois últimos
@@ -297,7 +297,7 @@ const Quadro = (() => {
       '<div class="quadro" id="qQuadro"></div>' +
       '<div id="qMsg" class="msg hide" role="alert"></div>' +
       '<p class="dica centro dicaPC">Arraste o cartão para os lados para mudar a etapa. Toque nele para abrir.</p>' +
-      '<p class="dica centro dicaCel">Toque em Mover para mudar a etapa. Toque no cartão para abrir.</p>';
+      '<p class="dica centro dicaCel">Deslize o cartão para o lado para mudar a etapa (direita = próxima). Toque nele para abrir.</p>';
 
     const campo = el.querySelector('#qBusca');
     campo.addEventListener('input', () => { busca = campo.value; pintaQuadro(); });
@@ -305,6 +305,7 @@ const Quadro = (() => {
 
     const q = el.querySelector('#qQuadro');
     ligaArraste(q);
+    ligaDeslize(q);
     // Girar o aparelho ou mudar o tamanho da janela troca entre o quadro e a lista do celular.
     if (mqCel) {
       if (mqCel.addEventListener) mqCel.addEventListener('change', aoMudarTamanho);
@@ -414,7 +415,7 @@ const Quadro = (() => {
     }
 
     q.addEventListener('pointerdown', ev => {
-      if (celular()) return;   // no celular a etapa muda pelo botão Mover, não por arraste
+      if (celular()) return;   // no celular o gesto é outro: deslizar o cartão (ligaDeslize)
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
       if (g) limpa();   // um gesto anterior que não terminou não pode travar o próximo
       const card = ev.target.closest('.tij');
@@ -454,6 +455,87 @@ const Quadro = (() => {
     q.addEventListener('pointercancel', solta);
     // Se o menu do botão direito (ou outro) interromper, não deixa o cartão preso no ar.
     q.addEventListener('contextmenu', () => { if (g && g.arrasta) limpa(); });
+  }
+
+  // ---------- celular: deslizar o cartão para o lado muda a etapa ----------
+  // Pedido do Irving: no celular, basta arrastar o cartão para o lado, sem ir até o nome da
+  // etapa no topo. Para a DIREITA vai para a próxima etapa; para a ESQUERDA, volta uma.
+  // Enquanto o dedo anda, aparece o nome da etapa de destino; soltando depois da metade do
+  // caminho, o sistema pergunta antes de mudar (como sempre). O botão Mover continua lá.
+  function ligaDeslize(q) {
+    let g = null;
+    const ordem = ETAPAS.map(e => e.id);
+
+    function destino(sid, dx) {
+      const s = (dados.servicos || []).find(x => x.id === sid);
+      if (!s) return null;
+      const i = ordem.indexOf(s.etapa);
+      if (i < 0) return null;
+      const j = dx > 0 ? i + 1 : i - 1;
+      return (j >= 0 && j < ordem.length) ? ETAPAS[j] : null;
+    }
+    function limpa() {
+      if (!g) return;
+      g.caixa.classList.remove('deslizando');
+      g.caixa.style.transform = '';
+      if (g.dica) g.dica.remove();
+      try { g.card.releasePointerCapture(g.id); } catch (e) { /* já solto */ }
+      arrastando = null;
+      g = null;
+    }
+
+    q.addEventListener('pointerdown', ev => {
+      if (!celular()) return;
+      if (g) limpa();
+      const card = ev.target.closest('.tij');
+      const caixa = card && card.closest('.tijCel');
+      if (!caixa) return;
+      g = { card: card, caixa: caixa, sid: card.dataset.id, id: ev.pointerId,
+            x0: ev.clientX, y0: ev.clientY, dx: 0, arrasta: false, dica: null, alvo: null };
+    });
+
+    q.addEventListener('pointermove', ev => {
+      if (!g || ev.pointerId !== g.id) return;
+      const dx = ev.clientX - g.x0;
+      if (!g.arrasta) {
+        const dy = Math.abs(ev.clientY - g.y0);
+        if (Math.abs(dx) < LIMIAR) return;
+        if (dy > Math.abs(dx)) { g = null; return; }   // rolar a lista para baixo: não é deslize
+        g.arrasta = true;
+        arrastando = g.sid;
+        try { g.card.setPointerCapture(g.id); } catch (e) { /* segue sem captura */ }
+        g.caixa.classList.add('deslizando');
+        g.dica = document.createElement('div');
+        g.dica.className = 'deslizeDica';
+        g.caixa.parentNode.insertBefore(g.dica, g.caixa);
+      }
+      ev.preventDefault();
+      g.dx = dx;
+      g.alvo = destino(g.sid, dx);
+      const largura = g.caixa.offsetWidth || 300;
+      const passou = Math.abs(dx) > largura * 0.35;
+      // Sem etapa naquele lado (ex.: Pedido para a esquerda), o cartão só "estica" um pouco.
+      const anda = g.alvo ? dx : dx * 0.2;
+      g.caixa.style.transform = 'translateX(' + anda + 'px)';
+      g.dica.className = 'deslizeDica ' + (dx > 0 ? 'dir' : 'esq') + (g.alvo && passou ? ' pronto' : '');
+      g.dica.textContent = g.alvo
+        ? (dx > 0 ? 'Solte para mover para ' + g.alvo.nome + ' →' : '← Solte para voltar para ' + g.alvo.nome)
+        : 'Não há etapa para esse lado';
+    });
+
+    function solta(ev) {
+      if (!g || ev.pointerId !== g.id) return;
+      const gesto = g;
+      if (!gesto.arrasta) { g = null; return; }
+      ignoraCliqueAte = Date.now() + 350;
+      const largura = gesto.caixa.offsetWidth || 300;
+      const ok = ev.type === 'pointerup' && gesto.alvo && Math.abs(gesto.dx) > largura * 0.35;
+      const alvo = gesto.alvo, sid = gesto.sid;
+      limpa();
+      if (ok) perguntarMover(sid, alvo.id);
+    }
+    q.addEventListener('pointerup', solta);
+    q.addEventListener('pointercancel', solta);
   }
 
   // Pergunta dentro do app antes de mudar. Cancelar não mexe em nada: o cartão já voltou ao lugar.
@@ -560,64 +642,78 @@ const Quadro = (() => {
     const contato = [s.contato_nome, s.contato_telefone].filter(Boolean).join(' · ');
     const origem = ORIGEM[s.origem] || s.origem || '';
     const docs = (dados.documentos || []).filter(d => d.servico_id === s.id);
+    // Rodada 22: cada parte num bloco com título, para não ficar "tudo junto".
+    const sec = (ico, titulo, corpo) =>
+      '<div class="card bloco srvSec"><div class="blocoTit">' + Icone.svg(ico) + esc(titulo) + '</div>' +
+      '<div class="blocoCorpo">' + corpo + '</div></div>';
+    const et = etapaDe(s.etapa);
     return '<h2>' + esc(cli.nome || 'Cliente') + '</h2>' +
-      '<p class="dica">' + esc(etapaDe(s.etapa).nome) + (origem ? ' · ' + esc(origem) : '') +
-        (contato ? ' · ' + esc(contato) : '') + '</p>' +
-      (aps.length ? '<p class="dica">' + Icone.svg('aparelhos') + ' ' + esc(aps.map(a => a.codigo + ' · ' + a.tipo + (a.local ? ' (' + a.local + ')' : '')).join('; ')) + '</p>' : '') +
-      '<label for="sDesc">O que fazer</label>' +
-      '<textarea id="sDesc" data-maiuscula>' + esc(s.descricao || '') + '</textarea>' +
-      '<div class="grid2">' +
-        '<div><label for="sData">Data</label><input id="sData" type="date" value="' + esc(s.data || '') + '"></div>' +
-        '<div><label for="sTec">Técnico</label><select id="sTec">' +
-          '<option value="">— sem técnico —</option>' +
-          tecnicos.map(p => '<option value="' + esc(p.id) + '"' + (p.id === s.tecnico_id ? ' selected' : '') + '>' +
-            esc(p.nome) + (p.ativo === false ? ' (desativado)' : '') + '</option>').join('') +
-        '</select></div>' +
+      '<div class="srvResumo">' +
+        '<span class="selo ' + esc(et.cor) + '">' + esc(et.nome) + '</span>' +
+        (origem ? '<span class="dica" style="margin:0">' + esc(origem) + '</span>' : '') +
       '</div>' +
-      '<div class="rot">Orçamento</div>' +
-      '<div id="sItens"></div>' +
-      '<button type="button" class="bt sec2" id="sAdd" style="padding:10px;font-size:14px">+ Adicionar item</button>' +
-      '<p class="total" id="sTotal"></p>' +
+      (contato ? '<p class="dica" style="margin-top:6px">' + Icone.svg('telefone') + ' ' + esc(contato) + '</p>' : '') +
+      sec('servicos', 'O serviço',
+        (aps.length
+          ? '<div class="srvAps">' + aps.map(a =>
+              '<div class="linha"><span class="filaIco" aria-hidden="true">' + Icone.svg('aparelhos') + '</span>' +
+              '<div class="cresce"><b>' + esc(a.tipo) + '</b><span>' + esc(a.codigo + (a.local ? ' · ' + a.local : '')) + '</span></div></div>'
+            ).join('') + '</div>'
+          : '<p class="dica" style="margin-top:0">Sem aparelho escolhido.</p>') +
+        '<label for="sDesc">O que fazer</label>' +
+        '<textarea id="sDesc" data-maiuscula>' + esc(s.descricao || '') + '</textarea>' +
+        '<div class="grid2">' +
+          '<div><label for="sData">Data</label><input id="sData" type="date" value="' + esc(s.data || '') + '"></div>' +
+          '<div><label for="sTec">Técnico</label><select id="sTec">' +
+            '<option value="">— sem técnico —</option>' +
+            tecnicos.map(p => '<option value="' + esc(p.id) + '"' + (p.id === s.tecnico_id ? ' selected' : '') + '>' +
+              esc(p.nome) + (p.ativo === false ? ' (desativado)' : '') + '</option>').join('') +
+          '</select></div>' +
+        '</div>') +
+      sec('orcamento', 'Orçamento',
+        '<div id="sItens"></div>' +
+        '<button type="button" class="bt sec2" id="sAdd" style="padding:10px;font-size:14px">+ Adicionar item</button>' +
+        '<p class="total" id="sTotal"></p>') +
       '<div class="msg hide" id="sMsg" role="alert"></div>' +
       '<button type="button" class="bt pri" id="sSalvar">Salvar</button>' +
       ((s.etapa === 'pedido' || s.etapa === 'orcamento')
         ? '<button type="button" class="bt sec2" id="sEnviar">Enviar ao cliente (vira Orçamento)</button>'
         : '') +
-      '<div class="rot">Mudar de etapa</div>' +
-      '<div class="etapaBt">' + ETAPAS.filter(e => e.id !== s.etapa).map(e =>
-        '<button type="button" class="bt sec2" data-etapa="' + e.id + '">' + esc(e.nome) + '</button>'
-      ).join('') + '</div>' +
-      '<div class="rot">Documentos</div>' +
-      (docs.length
-        ? '<div class="card docsSrv">' + docs.map(d =>
-            '<div class="linha"><div class="cresce"><b>' + esc(DOC[d.tipo] || d.tipo) + '</b>' +
-              '<span>' + esc(d.nome) + '</span></div>' +
-            '<a class="miniBt" href="' + esc(d.url) + '" target="_blank" rel="noopener">Abrir</a></div>').join('') + '</div>'
-        : '<p class="dica">As fotos e a assinatura do técnico aparecem aqui. O relatório, o orçamento e o recibo são montados na hora pelos botões.</p>') +
-      '<div class="etapaBt">' +
-        '<button type="button" class="bt sec2" id="sRelatorio">' + Icone.svg('documento') + ' Relatório</button>' +
-        '<button type="button" class="bt sec2" id="sOrcamento">' + Icone.svg('orcamento') + ' Orçamento</button>' +
-      '</div>' +
+      sec('mover', 'Mudar de etapa',
+        '<div class="etapaBt">' + ETAPAS.filter(e => e.id !== s.etapa).map(e =>
+          '<button type="button" class="bt sec2" data-etapa="' + e.id + '">' + esc(e.nome) + '</button>'
+        ).join('') + '</div>') +
       (s.etapa === 'concluido'
-        ? '<div class="rot">Recebimento</div>' +
-          '<button type="button" class="bt pri" id="sPago">' + Icone.svg('ok') + ' Recebi · marcar como Pago</button>' +
-          '<p class="dica">' + (valorItens(s.itens) > 0
-            ? 'Cria a entrada de ' + esc(App.dinheiro(valorItens(s.itens))) + ' no Financeiro.'
-            : 'Este serviço não tem itens com valor: só marca como Pago, sem entrada no Financeiro.') + '</p>'
+        ? sec('dinheiro', 'Recebimento',
+            '<button type="button" class="bt pri" id="sPago">' + Icone.svg('ok') + ' Recebi · marcar como Pago</button>' +
+            '<p class="dica">' + (valorItens(s.itens) > 0
+              ? 'Cria a entrada de ' + esc(App.dinheiro(valorItens(s.itens))) + ' no Financeiro.'
+              : 'Este serviço não tem itens com valor: só marca como Pago, sem entrada no Financeiro.') + '</p>')
         : '') +
-      '<label for="sForma">Forma de pagamento (recibo)</label>' +
-      '<select id="sForma">' +
-        '<option value="">— escrever à mão —</option>' +
-        FORMAS.map(f => '<option value="' + esc(f) + '">' + esc(f) + '</option>').join('') +
-      '</select>' +
-      '<button type="button" class="bt sec2" id="sRecibo">' + Icone.svg('recibo') + ' Recibo</button>' +
-      '<button type="button" class="bt sec2" id="sZap">' + Icone.svg('whatsapp') + ' Mandar no WhatsApp</button>' +
-      '<div class="rot">Acompanhamento do cliente</div>' +
-      '<p class="dica">O link mostra o andamento sem login, com o nome e o endereço cobertos.</p>' +
-      '<div class="etapaBt">' +
-        '<button type="button" class="bt sec2" id="sAcompanhar">' + Icone.svg('enviar') + ' Compartilhar andamento</button>' +
-        '<button type="button" class="bt sec2" id="sTrocarLink">Trocar link</button>' +
-      '</div>' +
+      sec('documento', 'Documentos',
+        (docs.length
+          ? '<div class="docsSrv">' + docs.map(d =>
+              '<div class="linha"><div class="cresce"><b>' + esc(DOC[d.tipo] || d.tipo) + '</b>' +
+                '<span>' + esc(d.nome) + '</span></div>' +
+              '<a class="miniBt" href="' + esc(d.url) + '" target="_blank" rel="noopener">Abrir</a></div>').join('') + '</div>'
+          : '<p class="dica" style="margin-top:0">As fotos e a assinatura do técnico aparecem aqui. O relatório, o orçamento e o recibo são montados na hora pelos botões.</p>') +
+        '<div class="etapaBt" style="margin-top:12px">' +
+          '<button type="button" class="bt sec2" id="sRelatorio">' + Icone.svg('documento') + ' Relatório</button>' +
+          '<button type="button" class="bt sec2" id="sOrcamento">' + Icone.svg('orcamento') + ' Orçamento</button>' +
+        '</div>' +
+        '<label for="sForma">Forma de pagamento (recibo)</label>' +
+        '<select id="sForma">' +
+          '<option value="">— escrever à mão —</option>' +
+          FORMAS.map(f => '<option value="' + esc(f) + '">' + esc(f) + '</option>').join('') +
+        '</select>' +
+        '<button type="button" class="bt sec2" id="sRecibo">' + Icone.svg('recibo') + ' Recibo</button>' +
+        '<button type="button" class="bt sec2" id="sZap">' + Icone.svg('whatsapp') + ' Mandar no WhatsApp</button>') +
+      sec('enviar', 'Link para o cliente acompanhar',
+        '<p class="dica" style="margin-top:0">O link mostra o andamento sem login, com o nome coberto e sem o endereço.</p>' +
+        '<div class="etapaBt">' +
+          '<button type="button" class="bt sec2" id="sAcompanhar">' + Icone.svg('enviar') + ' Compartilhar andamento</button>' +
+          '<button type="button" class="bt sec2" id="sTrocarLink">Trocar link</button>' +
+        '</div>') +
       '<button type="button" class="bt sec2" id="sFechar">Fechar</button>' +
       '<button type="button" class="bt sec2 btCancelar" id="sCancelar">Cancelar serviço</button>';
   }
