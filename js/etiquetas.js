@@ -15,7 +15,7 @@ const Etiquetas = (() => {
   function qrImagem(texto, tamanho) {
     try {
       if (typeof qrcode !== 'function') return '';
-      const q = qrcode(0, 'M');
+      const q = qrcode(0, 'H');   // nível H: o logo no meio não atrapalha a leitura
       q.addData(String(texto));
       q.make();
       return q.createDataURL(tamanho || 8, 4);
@@ -28,19 +28,24 @@ const Etiquetas = (() => {
     try { return await BD.empresa(); } catch (e) { return null; }
   }
 
+  // Rodada 22 (pedido do Irving): sem logo no topo. O QR fica maior, com o logo da NG no
+  // MEIO dele e o código embaixo. O QR usa correção de erro nível H (aguenta ~30% coberto);
+  // o logo cobre só uns 22% da largura (≈5% da área), num quadrado branco, então continua
+  // lendo com folga.
   function etiquetaHTML(item, base, empresa) {
     const url = base + '#a/' + encodeURIComponent(item.codigo);
-    const qr = qrImagem(url, 8);
+    const qr = qrImagem(url, 10);
     const tel = empresa && (empresa.whatsapp || empresa.telefone);
     const info = item.livre
       ? '<div class="etqInfo"><b>' + esc(TEXTO_LIVRE) + '</b><span>e ligue ao aparelho</span></div>'
       : '<div class="etqInfo"><b>' + esc(item.tipo || '') + '</b>' +
         (item.local ? '<span>' + esc(item.local) + '</span>' : '') + '</div>';
     return '<div class="etq">' +
-      '<div class="etqTopo"><span class="ng-logo etqLogo" data-marca></span>' +
-      '<span class="etqCod">' + esc(item.codigo) + '</span></div>' +
-      (qr ? '<img class="etqQr" alt="QR da etiqueta ' + esc(item.codigo) + '" src="' + qr + '">'
-          : '<div class="etqSemQr">QR indisponível</div>') +
+      (qr
+        ? '<div class="etqQrBox"><img class="etqQr" alt="QR da etiqueta ' + esc(item.codigo) + '" src="' + qr + '">' +
+            '<span class="etqQrLogo">' + Marca.html(false, true) + '</span></div>'
+        : '<div class="etqSemQr">QR indisponível</div>') +
+      '<span class="etqCod">' + esc(item.codigo) + '</span>' +
       info +
       '<div class="etqPe">' + esc((empresa && empresa.nome) || 'NG Ar Condicionado') +
       (tel ? ' · ' + esc(tel) : '') + '</div>' +
@@ -68,7 +73,6 @@ const Etiquetas = (() => {
       '<div class="etqFolha">' + lista.map(i => etiquetaHTML(i, base, empresa)).join('') + '</div>';
 
     document.body.appendChild(sec);
-    Marca.desenhar(sec);
     sec.querySelector('#etqImprimir').addEventListener('click', () => window.print());
     sec.querySelector('#etqFechar').addEventListener('click', () => sec.remove());
     setTimeout(() => { try { window.print(); } catch (e) { /* navegador bloqueou: usa o botão */ } }, 200);

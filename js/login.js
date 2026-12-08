@@ -136,7 +136,15 @@ const Login = (() => {
   }
 
   // Tira a tela de carregamento (ela só aparece quando há sessão guardada).
-  function fimCarregando() { const c = $('carregando'); if (c) c.classList.add('sumir'); }
+  // No app instalado, a abertura fica pelo menos o tempo de uma "passada" do vento (1,7 s),
+  // para o logo não sumir no meio da animação.
+  function fimCarregando() {
+    const c = $('carregando');
+    if (!c) return;
+    const falta = document.documentElement.classList.contains('abrindo') ? 1900 - performance.now() : 0;
+    if (falta > 0) setTimeout(() => c.classList.add('sumir'), falta);
+    else c.classList.add('sumir');
+  }
 
   async function iniciar() {
     // Plano B: se algo demorar demais, a tela de carregamento nunca prende a pessoa.

@@ -1467,3 +1467,27 @@ html[data-tema="escuro"] .etqChip { color: var(--azul); }
 .finBloco.sai .blocoTit { background: var(--vermelho-bg); color: var(--vermelho); }
 .finBloco.pago .blocoTit { background: var(--fundo); color: var(--grafite); }
 .finBloco { margin-top: 14px; }
+
+/* Etiqueta de QR (rodada 22): QR maior, logo da NG no meio, código embaixo. */
+.etq { padding: 2.5mm; }
+.etqQrBox { position: relative; width: 42mm; height: 42mm; margin: 0 0 1mm; flex: none; }
+.etqQrBox .etqQr { width: 100%; height: 100%; margin: 0; display: block; image-rendering: pixelated; }
+.etqQrLogo {
+  position: absolute; left: 50%; top: 50%; width: 22%; height: 22%; transform: translate(-50%, -50%);
+  background: #fff; border-radius: 1.5mm; padding: .6mm; display: grid; place-items: center;
+}
+.etqQrLogo svg { width: 100%; height: 100%; display: block; }
+.etqCod { font-size: 15px; margin-top: .5mm; }
+.etqInfo { margin-top: .5mm; }
+@media (max-width: 600px) { .etqQrBox { width: 38mm; height: 38mm; } }
+
+/* Abertura do app (rodada 22): o logo começa INTEIRO e parado, igual à tela de abertura do
+   celular, e então o vento "passa" por ele (apaga e redesenha), em vez de sumir e reaparecer. */
+@keyframes ng-abre { 0% { stroke-dashoffset: 0; } 42% { stroke-dashoffset: -1; } 42.01% { stroke-dashoffset: 1; } 100% { stroke-dashoffset: 0; } }
+#carregando .ng-logo.abre .wind { animation: ng-abre 1.7s var(--ease) .25s infinite; }
+#carregando .ng-logo.abre .w2 { animation-delay: .4s; }
+#carregando .ng-logo.abre .w3 { animation-delay: .55s; }
+html.abrindo #carregando:not(.sumir) { opacity: 1; visibility: visible; pointer-events: auto; }
+/* Mesmo fundo e mesmas cores da tela de abertura (que é sempre clara), para não piscar. */
+html.abrindo #carregando { background: #e2e9ed; --logo-esc: #2f4656; }
+html.abrindo #carregando .msg { color: #53646c; animation: ng-surge .4s ease 1.4s both; }

@@ -137,7 +137,9 @@ const Docs = (() => {
       // Igual ao antigo: arcos grandes com NG AR dentro, cortados pela borda da folha.
       '.marca{position:fixed;z-index:0;left:0;right:0;top:0;bottom:0;overflow:hidden;opacity:.08;pointer-events:none}' +
       '.marca svg{position:absolute;left:-12%;top:8%;width:124%;height:auto;display:block}' +
-      '.topo{display:flex;gap:12px;align-items:center;border-bottom:3px solid #0aa6cd;padding-bottom:8px;margin-bottom:12px}' +
+      // Topo do sistema antigo: logo em cima, dados embaixo, filete azul de 3 px.
+      '.topo{display:block;border-bottom:3px solid #0aa6cd;padding-bottom:8px;margin-bottom:12px}' +
+      '.topo .topoLogo{height:58px;width:auto;display:block;margin-bottom:4px}' +
       // O logo da empresa: os mesmos arcos do sistema antigo (ou a logo enviada), 58 px de altura.
       '.topo .logo{flex:none;display:inline-flex;align-items:center;gap:8px}.topo .logo svg{height:58px;width:auto;display:block;overflow:visible}' +
       '.topo .logo .wind{stroke:#fff;fill:none}' +
@@ -146,7 +148,7 @@ const Docs = (() => {
       '.topo .logo img{height:58px;width:auto;display:block}' +
       // Dados da empresa ao lado do logo, numa linha só (como no documento antigo).
       '.emp{font-size:8.5pt;color:#5f717a;line-height:1.5;min-width:0}' +
-      'h1{font-size:16pt;color:#2f4656;margin:12px 0 2px}' +
+      'h1{font-size:15pt;color:#2f4656;margin:12px 0 2px}' +
       'h2{font-size:12pt;color:#2f4656;margin:16px 0 6px}' +
       'h3{font-size:10.5pt;color:#2f4656;margin:12px 0 4px}' +
       '.sub{color:#5f717a;font-size:9.5pt;margin-bottom:12px}' +
@@ -183,9 +185,11 @@ const Docs = (() => {
       '.vistos .l{border-top:1px solid #22343c;padding-top:4px;font-size:9pt;line-height:1.3;min-height:32px}' +
       '.vistos small{color:#5f717a;display:block;font-size:7.5pt;margin-top:1px}' +
       '.ass{margin-top:26px;text-align:center;page-break-inside:avoid}' +
+      '.assBloco{display:block;page-break-inside:avoid;break-inside:avoid}' +
+      '.assBloco table, .assBloco tr{page-break-inside:avoid;break-inside:avoid}' +
       '.ass img{max-height:110px;max-width:75%;display:block;margin:0 auto}' +
-      '.ass .linha{border-top:1px solid #22343c;width:90mm;margin:4px auto 0;padding-top:4px;font-size:9.5pt}' +
-      '.rod{margin:14px auto 0;padding-top:6px;border-top:1px solid #e2e8eb;font-size:8pt;color:#8a9aa1;text-align:center;max-width:186mm}' +
+      '.ass .linha{border-top:1px solid #22343c;width:300px;max-width:100%;margin:4px auto 0;padding-top:4px;font-size:9.5pt}' +
+      '.rod{margin:18px auto 0;font-size:8pt;color:#8a9aa1;text-align:center;max-width:186mm;clear:both}' +
       '.pixBloco{margin-top:14px;border-top:1px dashed #9fb5bd;padding-top:8px;text-align:center;font-size:9pt;color:#2f4656}' +
       '.pixBloco img{width:34mm;height:34mm;display:block;margin:0 auto 4px}' +
       '.pixCopiaTxt{font-size:7pt;color:#5f717a;word-break:break-all;margin-top:4px;text-align:left}' +
@@ -195,6 +199,7 @@ const Docs = (() => {
       '.recCaixa span{font-size:8pt;text-transform:uppercase;letter-spacing:.08em;color:#5f717a}' +
       '.recCaixa b{font-size:20pt;color:#2f4656;white-space:nowrap}' +
       '.recTexto{font-size:11.5pt;line-height:1.7;margin:0 0 12px}' +
+      '.recValor{font-size:20pt;font-weight:bold;color:#2f4656;margin:6px 0 14px}' +
       '.recLinhas{margin:14px 0 0}' +
       '.recLinha{display:flex;gap:10px;justify-content:space-between;border-bottom:1px solid #e2e8eb;padding:5px 0;font-size:9.5pt;color:#5f717a}' +
       '.recLinha b{color:#22343c;font-weight:600;text-align:right}' +
@@ -203,27 +208,32 @@ const Docs = (() => {
         '.folha{max-width:none;margin:0;padding:0}}';
   }
 
+  // Cabeçalho e rodapé IGUAIS aos do sistema antigo (gas/Documentos.gs, docPaginas_), pedido do
+  // Irving: logo colorido em cima (58 px), embaixo os dados da empresa em cinza pequeno
+  // ("Razão social · CNPJ · telefone · e-mail" e, na 2ª linha, "endereço · site") e o filete
+  // azul de 3 px. O rodapé fica só no fim: "Razão social · site · @instagram" e a data de geração.
+  function siteTxt(e) {
+    return String(e.site || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
+  }
+  function logoUrl() {
+    try { return new URL('img/logo-ng.png', location.href).href; } catch (x) { return 'img/logo-ng.png'; }
+  }
   function topo(e) {
-    const det = [];
-    if (e.cnpj) det.push('CNPJ ' + e.cnpj);
-    if (e.telefone || e.whatsapp) det.push('Tel ' + (e.telefone || e.whatsapp));
-    if (e.instagram) det.push(String(e.instagram));
-    // Como no documento antigo: logo à esquerda e os dados numa linha só, com o endereço embaixo.
-    const linha1 = esc(e.nome || 'NG Ar Condicionado') + (det.length ? ' · ' + esc(det.join(' · ')) : '');
+    const l1 = [e.razao_social || e.nome || 'NG Ar Condicionado',
+      e.cnpj ? 'CNPJ ' + e.cnpj : '', e.telefone || e.whatsapp || '', e.email || ''].filter(Boolean);
+    const l2 = [e.endereco || '', siteTxt(e)].filter(Boolean);
     return '<div class="topo">' +
-      '<span class="logo">' +
-        (e.logo_url ? '<img src="' + esc(e.logo_url) + '" alt="Logo da empresa">' : Marca.html(true)) +
-      '</span>' +
-      '<div class="emp">' + linha1 +
-        (e.endereco ? '<br>' + esc(e.endereco) : '') +
-      '</div>' +
+      '<img class="topoLogo" src="' + esc(e.logo_url || logoUrl()) + '" alt="Logo da empresa">' +
+      '<div class="emp">' + esc(l1.join(' · ')) + (l2.length ? '<br>' + esc(l2.join(' · ')) : '') + '</div>' +
     '</div>';
   }
 
   function rodape(e) {
-    return '<div class="rod">' + esc(e.nome || 'NG Ar Condicionado') +
-      (e.instagram ? ' · ' + esc(e.instagram) : '') +
-      '<br>Documento gerado em ' + esc(agora()) + (e.rodape ? ' · ' + esc(e.rodape) : '') + '</div>';
+    const insta = String(e.instagram || '').trim();
+    const arroba = insta ? (insta.charAt(0) === '@' ? insta : '@' + insta.replace(/^.*instagram\.com\//i, '').replace(/\/$/, '')) : '';
+    const l1 = [e.razao_social || e.nome || 'NG Ar Condicionado', siteTxt(e), arroba].filter(Boolean);
+    return '<div class="rod">' + esc(l1.join(' · ')) +
+      '<br>Documento gerado em ' + esc(agora()) + '.' + (e.rodape ? '<br>' + esc(e.rodape) : '') + '</div>';
   }
 
   // Uma ou várias folhas. Cada folha começa nova (page-break) e repete o topo da empresa.
@@ -355,7 +365,7 @@ const Docs = (() => {
         image: { type: 'jpeg', quality: 0.95 },
         html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollY: 0 },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'] }
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['.assBloco', '.ass', '.vistos', '.pixBloco', 'tr'] }
       }).from(box).outputPdf('blob');
     } finally {
       box.remove();
@@ -677,28 +687,36 @@ const Docs = (() => {
 
   // ---------- recibo ----------
   // Um corpo só para o recibo do serviço e o do lançamento do Financeiro.
+  // Recibo no formato do sistema antigo (gas/Documentos.gs, reciboGerar_): valor grande à
+  // esquerda, o parágrafo "Recebemos de…", a data, "Para clareza…" e uma linha de assinatura.
   function corpoRecibo(o) {
     const cidade = String(o.cidade || 'Uberlândia').trim();
     const data = parseData(o.data);
     const referente = String(o.referente || '').trim().replace(/[.;,]+$/, '');
-    const empresa = (o.empresa && o.empresa.nome) || 'NG Ar Condicionado';
-    return '<div class="recCaixa"><span>Valor recebido</span><b>' + esc(App.dinheiro(o.valor)) + '</b></div>' +
+    const empresa = (o.empresa && (o.empresa.razao_social || o.empresa.nome)) || 'NG Ar Condicionado';
+    return '<div class="recValor">' + esc(App.dinheiro(o.valor)) + '</div>' +
       '<p class="recTexto">' + (o.nome
-        ? 'Recebemos de ' + esc(o.tratamento.pre || '') + esc(o.nome) + ' a importância de '
+        ? 'Recebemos ' + deQuem(o.tratamento) + '<b>' + esc(o.nome) + '</b> a importância de '
         : 'Recebemos a importância de ') +
         '<b>' + esc(App.dinheiro(o.valor)) + '</b> (' + esc(extenso(o.valor)) + ')' +
-        (referente ? ', referente a ' + esc(referente) : '') + '.</p>' +
-      '<div class="recLinhas">' +
-        '<div class="recLinha"><span>Forma de pagamento</span><b>' + (o.forma ? esc(o.forma) : '—') + '</b></div>' +
-        '<div class="recLinha"><span>Data do pagamento</span><b>' + esc(dataBR(data)) + '</b></div>' +
-      '</div>' +
-      '<p class="recTexto" style="margin-top:14px">' + esc(cidade) + ', ' + esc(dataExtenso(data) || dataBR(hojeISO())) + '.</p>' +
+        (referente ? ', referente a ' + esc(referente) : '') +
+        (o.forma ? ', pago em ' + esc(o.forma) : '') + '.</p>' +
+      '<p class="recTexto">Data do pagamento: <b>' + esc(dataBR(data)) + '</b>.</p>' +
       '<p class="recTexto">Para clareza, firmamos o presente recibo.</p>' +
+      '<p class="recTexto">' + esc(cidade) + ', ' + esc(dataExtenso(data) || dataBR(hojeISO())) + '.</p>' +
       (o.pix ? Pix.blocoHTML(o.valor, o.empresa) : '') +
-      '<div class="ass"><div style="height:40px"></div>' +
-        '<div class="linha">' + esc(o.recebedor || empresa) + '<br>' +
-          '<span style="color:#5f717a">Recebido por · ' + esc(empresa) + '</span></div>' +
+      '<div class="ass"><div style="height:46px"></div>' +
+        '<div class="linha">' + esc(o.recebedor && o.recebedor !== empresa ? o.recebedor + ' · ' + empresa : empresa) + '<br>' +
+          '<span style="color:#5f717a">Recebido por</span></div>' +
       '</div>';
+  }
+
+  // "do Sr. " / "da Sra. " / "de " (como no recibo antigo).
+  function deQuem(t) {
+    const pre = String((t && t.pre) || '').trim();
+    if (/^sra/i.test(pre)) return 'da ' + esc(pre) + ' ';
+    if (/^sr/i.test(pre)) return 'do ' + esc(pre) + ' ';
+    return 'de ';
   }
 
   function parseData(v) {
@@ -976,8 +994,9 @@ const Docs = (() => {
         ', e de outro ' + contratante + ', têm entre si justo e contratado o seguinte:</p>' +
       corpoClausulas +
       (c.contrato_obs ? '<h2>Observações</h2><div class="desc">' + esc(c.contrato_obs) + '</div>' : '') +
-      '<p style="margin-top:18px">' + esc(cidade) + ', ' + esc(dataExtenso(hojeISO())) + '.</p>' +
-      assinaturas;
+      // Data e as quatro assinaturas sempre juntas na mesma folha (antes quebravam em duas).
+      '<div class="assBloco"><p style="margin-top:18px">' + esc(cidade) + ', ' + esc(dataExtenso(hojeISO())) + '.</p>' +
+      assinaturas + '</div>';
 
     return documento({
       titulo: 'Contrato de prestação de serviços',
