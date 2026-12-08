@@ -37,6 +37,7 @@ const Icone = (() => {
     entrar: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/>',
     mais: '<path d="M12 5v14M5 12h14"/>',
     fechar: '<path d="M6 6l12 12M18 6 6 18"/>',
+    mover: '<path d="M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4"/>',
     seta: '<path d="m9 5 7 7-7 7"/>',
     setaEsq: '<path d="m15 5-7 7 7 7"/>',
     entrada: '<path d="M12 19V5M5 12l7 7 7-7"/>',

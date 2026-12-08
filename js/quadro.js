@@ -2,6 +2,8 @@
    quadro.js — a tela inicial do escritório (Thais).
    Um quadro só, da esquerda para a direita: Pedido → Orçamento → Agendado → Em campo →
    Concluído. "Pago" fica na tela do Dinheiro (por isso não aparece aqui).
+   • No celular (≤600px) o quadro mostra uma etapa por vez (chips no topo) e o cartão tem o
+     botão Mover no lugar do arraste.
    • Arrastar o cartão muda a etapa, só na horizontal (mouse ou dedo), e o sistema pergunta
      antes de mudar. Tocar no cartão abre a janela, que também tem os botões de etapa.
    • "+ Novo serviço": cliente, aparelho(s), o que fazer, data e técnico (os dois últimos
@@ -31,6 +33,11 @@ const Quadro = (() => {
   let ignoraCliqueAte = 0;
   let timerAtualizar = null;   // recarrega sozinho a cada 30 s
   let atualizando = false;     // evita duas buscas ao mesmo tempo
+  // Celular (≤600px): uma etapa por vez, sem arraste, com o botão "Mover" no cartão (tarefa 20).
+  const CHAVE_ETAPA = 'ng_quadro_etapa';
+  let etapaCel = null;
+  const mqCel = window.matchMedia ? window.matchMedia('(max-width: 600px)') : null;
+  function celular() { return !!(mqCel && mqCel.matches); }
 
   const esc = App.esc;
 
@@ -124,6 +131,50 @@ const Quadro = (() => {
   }
 
   // ---------- cartões e colunas ----------
+  function etapaEscolhida() {
+    if (etapaCel && ETAPAS.some(e => e.id === etapaCel)) return etapaCel;
+    let v = null;
+    try { v = localStorage.getItem(CHAVE_ETAPA); } catch (e) { v = null; }
+    etapaCel = ETAPAS.some(e => e.id === v) ? v : 'agendado';
+    return etapaCel;
+  }
+  function guardaEtapa(id) {
+    etapaCel = id;
+    try { localStorage.setItem(CHAVE_ETAPA, id); } catch (e) { /* sem memória, segue */ }
+  }
+
+  // No celular: cliente em destaque, descrição em até 2 linhas, aparelhos e "data · técnico"
+  // cada um na sua linha, e o botão Mover embaixo (o cartão inteiro continua abrindo o serviço).
+  function cardCelHTML(s) {
+    const cor = etapaDe(s.etapa).cor;
+    const aps = aparelhosTexto(s);
+    const dt = [s.data ? App.dataBR(s.data) : '', s.tecnico_id ? (tecnicoDe(s.tecnico_id) || {}).nome : ''].filter(Boolean).join(' · ');
+    return '<div class="tijCel ' + cor + '">' +
+      '<button type="button" class="tij ' + cor + '" data-id="' + esc(s.id) + '">' +
+        '<b>' + esc((clienteDe(s.cliente_id) || {}).nome || 'Cliente') + '</b>' +
+        '<small class="desc2">' + esc(s.descricao || 'Sem descrição') + '</small>' +
+        (aps ? '<small>' + esc(aps) + '</small>' : '') +
+        (dt ? '<small>' + esc(dt) + '</small>' : '') +
+      '</button>' +
+      '<button type="button" class="tijMover" data-id="' + esc(s.id) + '" aria-label="Mover este serviço de etapa">' +
+        Icone.svg('mover') + ' Mover</button>' +
+    '</div>';
+  }
+
+  function quadroCelHTML(lista) {
+    const ativa = etapaEscolhida();
+    const chips = ETAPAS.map(col => {
+      const n = lista.filter(s => s.etapa === col.id).length;
+      return '<button type="button" class="etapaChip' + (col.id === ativa ? ' ativo' : '') + '" data-etapa="' + col.id + '">' +
+        esc(col.nome) + ' <em>' + n + '</em></button>';
+    }).join('');
+    const itens = lista.filter(s => s.etapa === ativa);
+    return '<div class="etapaChips" role="tablist">' + chips + '</div>' +
+      '<div class="listaCel">' +
+        (itens.length ? itens.map(cardCelHTML).join('') : '<p class="dica centro">Nenhum serviço em ' + esc(etapaDe(ativa).nome) + '.</p>') +
+      '</div>';
+  }
+
   function cardHTML(s) {
     const cor = etapaDe(s.etapa).cor;
     const partes = [
@@ -155,13 +206,31 @@ const Quadro = (() => {
         abrirServico(b.dataset.id);
       });
     });
+    q.querySelectorAll('.tijMover').forEach(b => {
+      b.addEventListener('click', () => {
+        const s = (dados.servicos || []).find(x => x.id === b.dataset.id);
+        if (!s) return;
+        const opcoes = ETAPAS.filter(e => e.id !== s.etapa).map(e => ({ v: e.id, t: e.nome }));
+        App.menuFlutuante(b, opcoes, '', v => perguntarMover(s.id, v));
+      });
+    });
+    q.querySelectorAll('.etapaChip').forEach(b => {
+      b.addEventListener('click', () => { guardaEtapa(b.dataset.etapa); pintaQuadro(); });
+    });
+    // Deixa o chip da etapa atual à vista (a fileira rola de lado quando não cabe).
+    const ativo = q.querySelector('.etapaChip.ativo');
+    if (ativo && ativo.parentNode && ativo.parentNode.scrollTo) {
+      const box = ativo.parentNode;
+      box.scrollLeft = Math.max(0, ativo.offsetLeft - (box.clientWidth - ativo.offsetWidth) / 2);
+    }
   }
 
   function pintaQuadro() {
     const q = elAtual.querySelector('#qQuadro');
     if (!q) return;
     const lista = dados.servicos.filter(casaBusca);
-    q.innerHTML = ETAPAS.map(col => colunaHTML(col, lista)).join('');
+    q.classList.toggle('quadroCel', celular());
+    q.innerHTML = celular() ? quadroCelHTML(lista) : ETAPAS.map(col => colunaHTML(col, lista)).join('');
     ligaCartoes();
   }
 
@@ -224,7 +293,8 @@ const Quadro = (() => {
       '<div id="qKpis">' + kpisHTML() + '</div>' +
       '<div class="quadro" id="qQuadro"></div>' +
       '<div id="qMsg" class="msg hide" role="alert"></div>' +
-      '<p class="dica centro">Arraste o cartão para os lados para mudar a etapa. Toque nele para abrir.</p>';
+      '<p class="dica centro dicaPC">Arraste o cartão para os lados para mudar a etapa. Toque nele para abrir.</p>' +
+      '<p class="dica centro dicaCel">Toque em Mover para mudar a etapa. Toque no cartão para abrir.</p>';
 
     const campo = el.querySelector('#qBusca');
     campo.addEventListener('input', () => { busca = campo.value; pintaQuadro(); });
@@ -232,8 +302,17 @@ const Quadro = (() => {
 
     const q = el.querySelector('#qQuadro');
     ligaArraste(q);
+    // Girar o aparelho ou mudar o tamanho da janela troca entre o quadro e a lista do celular.
+    if (mqCel) {
+      if (mqCel.addEventListener) mqCel.addEventListener('change', aoMudarTamanho);
+      else if (mqCel.addListener) mqCel.addListener(aoMudarTamanho);
+    }
 
     pintaQuadro();
+  }
+
+  function aoMudarTamanho() {
+    if (elAtual && document.contains(elAtual) && elAtual.querySelector('#qQuadro')) pintaQuadro();
   }
 
   function erroTela(el, txt) {
@@ -332,6 +411,7 @@ const Quadro = (() => {
     }
 
     q.addEventListener('pointerdown', ev => {
+      if (celular()) return;   // no celular a etapa muda pelo botão Mover, não por arraste
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
       if (g) limpa();   // um gesto anterior que não terminou não pode travar o próximo
       const card = ev.target.closest('.tij');
@@ -767,7 +847,14 @@ const Quadro = (() => {
     titulo: 'Quadro',
     pode: u => u.papel === 'escritorio',
     abrir: abrir,
-    fechar: () => { desligarAtualizacao(); elAtual = null; }
+    fechar: () => {
+      desligarAtualizacao();
+      if (mqCel) {
+        if (mqCel.removeEventListener) mqCel.removeEventListener('change', aoMudarTamanho);
+        else if (mqCel.removeListener) mqCel.removeListener(aoMudarTamanho);
+      }
+      elAtual = null;
+    }
   });
 
   return {
