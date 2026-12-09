@@ -157,6 +157,7 @@ const Docs = (() => {
       'tr{page-break-inside:avoid}' +
       'th{color:#2f4656;font-size:9.5pt;border-bottom:2px solid #0aa6cd}' +
       'td.r,th.r{color:#5f717a;width:38mm;font-weight:normal}' +
+      '.cli td.r{width:22mm;white-space:nowrap}.cli td.r2{color:#5f717a;width:18mm;white-space:nowrap}.cli td.v2{width:38mm;white-space:nowrap}' +
       'td.n,th.n{text-align:right;white-space:nowrap}' +
       'th.c,td.c{text-align:center}' +
       '.cinza td{color:#8a9aa1}' +
@@ -671,19 +672,22 @@ const Docs = (() => {
     const responsavel = e.responsavel_tecnico || e.nome || 'NG Ar Condicionado';
 
     const corpo =
-      '<p>' + esc(t.prezado) + ' ' + esc(quemRecebe(c, t)) + ',<br>segue o orçamento solicitado.</p>' +
-      '<h2>Cliente</h2><table>' +
-        linha('Cliente', c.nome || 'Cliente') +
-        linha(docClienteTxt(c) ? docClienteTxt(c).rot : (c.pessoa === 'juridica' ? 'CNPJ' : 'CPF'), docClienteTxt(c) ? docClienteTxt(c).txt : '') +
-        linha('Endereço', c.endereco) +
-        linha('Telefone', c.telefone) +
+      '<p>' + esc(t.prezado) + ' ' + esc(quemRecebe(c, t)) + ', segue o orçamento solicitado.</p>' +
+      // Cliente em duas linhas: nome e CPF/CNPJ lado a lado, endereço e telefone lado a lado.
+      '<h2>Cliente</h2><table class="cli">' +
+        '<tr><td class="r">Cliente</td><td>' + esc(c.nome || 'Cliente') + '</td>' +
+          '<td class="r2">' + esc(docClienteTxt(c) ? docClienteTxt(c).rot : (c.pessoa === 'juridica' ? 'CNPJ' : 'CPF')) + '</td>' +
+          '<td class="v2">' + (docClienteTxt(c) ? esc(docClienteTxt(c).txt) : '—') + '</td></tr>' +
+        '<tr><td class="r">Endereço</td><td>' + (c.endereco ? esc(c.endereco) : '—') + '</td>' +
+          '<td class="r2">Telefone</td><td class="v2">' + (c.telefone ? esc(c.telefone) : '—') + '</td></tr>' +
       '</table>' +
       '<div class="aviso">Este orçamento é válido até ' + esc(dataBR(ate)) + ' (' + dias + ' dias). ' +
         'Depois dessa data, os valores e a disponibilidade de agenda podem mudar.</div>' +
       '<table><tr><th>Serviço</th><th class="n">Qtd.</th>' + (soTotal ? '' : '<th class="n">Valor unit.</th><th class="n">Total</th>') + '</tr>' +
         (itens.length
           ? itens.map(i => '<tr><td><b>' + esc(i.desc) + '</b>' +
-              '<br><span style="color:#5f717a;font-size:9pt">' + esc(i.tipo + (i.unidade ? ' · ' + i.unidade : '')) + '</span></td>' +
+              // Material leva a etiqueta na mesma linha; serviço não precisa (a coluna já diz).
+              (i.tipo === 'Material' ? ' <span style="color:#5f717a;font-size:8.5pt;font-weight:normal">· material</span>' : '') + '</td>' +
               '<td class="n">' + esc(String(i.qtd).replace('.', ',')) + (i.unidade ? ' ' + esc(i.unidade) : '') + '</td>' +
               (soTotal ? '' : '<td class="n">' + esc(App.dinheiro(i.valor)) + '</td>' +
               '<td class="n">' + esc(App.dinheiro(i.total)) + '</td>') + '</tr>').join('')
