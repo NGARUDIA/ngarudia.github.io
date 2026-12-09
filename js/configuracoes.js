@@ -123,6 +123,7 @@ const Configuracoes = (() => {
   // ---------- abrir e carregar ----------
   async function abrir(el, ctx, args) {
     elAtual = el;
+    editando = false;
     if (args && args.aba && ABAS.some(a => a.id === args.aba)) aba = args.aba;
     el.innerHTML = App.cabecalho('Configurações', 'Escritório') +
       '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('config') + '</div>' +
@@ -174,20 +175,42 @@ const Configuracoes = (() => {
     dados.tipos.sort((a, b) => (Number(a.ordem) - Number(b.ordem)) || a.nome.localeCompare(b.nome, 'pt-BR'));
   }
 
+  // Trava de edição (pedido do Irving): Empresa, Checklists, Preços e Textos salvam na hora,
+  // então os campos abrem travados e só liberam com a chave "Editar". Toda vez que a tela
+  // abre, volta travado.
+  const ABAS_TRAVADAS = ['empresa', 'checklists', 'precos', 'textos'];
+  let editando = false;
+
   function render() {
     if (!elAtual) return;
+    const travavel = ABAS_TRAVADAS.indexOf(aba) >= 0;
     const corpo = '<div class="cfgAbas" role="tablist">' +
       ABAS.map(a => '<button type="button" data-aba="' + a.id + '"' +
         (aba === a.id ? ' class="on"' : '') + '>' + Icone.svg(a.ico) + esc(a.nome) + '</button>').join('') +
       '</div>' +
       '<div id="cfgStatus" class="cfgStatus ' + (statusTxt ? (statusTipo === 'err' ? 'err' : 'ok') : 'hide') + '">' + esc(statusTxt) + '</div>' +
-      '<div id="cfgCorpo"></div>';
+      (travavel
+        ? '<label class="cfgEditar' + (editando ? ' on' : '') + '"><input type="checkbox" id="cfgEditar"' + (editando ? ' checked' : '') + '>' +
+            '<span class="chave" aria-hidden="true"></span>' +
+            '<span>' + (editando ? 'Editando: as mudanças salvam na hora' : 'Travado para não mudar sem querer. Ligue para editar.') + '</span></label>'
+        : '') +
+      '<fieldset class="cfgTrava" id="cfgCampos"' + (travavel && !editando ? ' disabled' : '') + '><div id="cfgCorpo"></div></fieldset>';
 
     elAtual.innerHTML = App.cabecalho('Configurações', 'Escritório') + corpo;
     elAtual.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => {
       aba = b.dataset.aba;
       render();
     }));
+    const chave = elAtual.querySelector('#cfgEditar');
+    if (chave) chave.addEventListener('change', () => {
+      editando = chave.checked;
+      const fs = elAtual.querySelector('#cfgCampos');
+      if (fs) fs.disabled = !editando;
+      const rot = chave.closest('.cfgEditar');
+      rot.classList.toggle('on', editando);
+      rot.querySelector('span:last-child').textContent = editando
+        ? 'Editando: as mudanças salvam na hora' : 'Travado para não mudar sem querer. Ligue para editar.';
+    });
 
     if (aba === 'empresa') renderEmpresa();
     else if (aba === 'acessos') renderAcessos();

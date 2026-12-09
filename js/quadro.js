@@ -57,6 +57,12 @@ const Quadro = (() => {
     const qtd = Number(i.quantidade || i.qtd || 1) || 1;
     return (Number(i.valor) || 0) * qtd;
   }
+  // Orçamento "só no total" (pedido do Irving): os itens vão sem valor e o preço fica numa
+  // linha especial { tipo: 'total' }. Assim a soma continua certa em todo lugar (quadro,
+  // Financeiro, painel, documentos) sem mudar o banco.
+  function itemTotal(itens) { return (itens || []).find(i => i && i.tipo === 'total') || null; }
+  // Observação do orçamento: também vai na lista de itens, como { tipo: 'obs' } com valor 0.
+  function itemObs(itens) { return (itens || []).find(i => i && i.tipo === 'obs') || null; }
   function valorItens(itens) {
     return (itens || []).reduce((t, i) => t + valorItem(i), 0);
   }
@@ -609,7 +615,8 @@ const Quadro = (() => {
 
   // ---------- janela de um serviço (orçamento, data, técnico e etapa) ----------
   function itensDoModal(j) {
-    return Array.from(j.el.querySelectorAll('.itemOrc')).map(linha => {
+    const soTotal = j.el.querySelector('#sSoTotal') && j.el.querySelector('#sSoTotal').checked;
+    const lista = Array.from(j.el.querySelectorAll('.itemOrc')).map(linha => {
       const descricao = linha.querySelector('.desc').value.trim();
       const qtd = App.numero(linha.querySelector('.qtd').value);
       const valor = App.numero(linha.querySelector('.num').value);
@@ -622,8 +629,17 @@ const Quadro = (() => {
       if (linha.dataset.tipo === 'material') item.tipo = 'material';
       if (linha.dataset.unidade) item.unidade = linha.dataset.unidade;
       if (linha.dataset.preco) item.preco_id = Number(linha.dataset.preco);
+      if (soTotal) item.valor = 0;
       return item;
     });
+    if (soTotal) {
+      const v = App.numero(j.el.querySelector('#sValorTotal').value);
+      lista.push({ descricao: 'Valor total do serviço', tipo: 'total', quantidade: 1, valor: isFinite(v) && v > 0 ? v : 0 });
+    }
+    const obsEl = j.el.querySelector('#sObsOrc');
+    const obs = obsEl ? obsEl.value.trim() : '';
+    if (obs) lista.push({ descricao: obs.slice(0, 2000), tipo: 'obs', quantidade: 1, valor: 0 });
+    return lista;
   }
 
   function camposDoModal(j) {
@@ -686,7 +702,7 @@ const Quadro = (() => {
     return '<div class="itemOrc" data-tipo="' + esc(tipo) + '" data-unidade="' + esc(unidade) + '"' +
       (it.preco_id ? ' data-preco="' + esc(String(it.preco_id)) + '"' : '') + '>' +
       '<div class="itemOrcDesc">' +
-        '<input class="desc" placeholder="O que é (ex.: capacitor, tubulação)" value="' + esc(it.descricao) + '">' +
+        '<textarea class="desc" rows="1" placeholder="O que é (ex.: capacitor, tubulação)">' + esc(it.descricao) + '</textarea>' +
         '<small class="itemTipo' + (/só /.test(est) ? ' falta' : '') + '">' + esc(nomeTipo(it) + (unidade ? ' · ' + unidade : '') + est) + '</small>' +
         '<div class="sugestoes hide"></div>' +
       '</div>' +
@@ -735,9 +751,17 @@ const Quadro = (() => {
           '</select></div>' +
         '</div>') +
       sec('orcamento', 'Orçamento',
+        '<label class="orcModo"><input type="checkbox" id="sSoTotal"' + (itemTotal(s.itens) ? ' checked' : '') + '> ' +
+          'Preço só no total (sem o valor de cada item)</label>' +
         '<div id="sItens"></div>' +
         '<button type="button" class="bt sec2" id="sAdd" style="padding:10px;font-size:14px">+ Adicionar item</button>' +
-        '<p class="total" id="sTotal"></p>') +
+        '<div id="sTotalBox" class="orcTotalBox hide"><label for="sValorTotal">Valor total do serviço</label>' +
+          '<input id="sValorTotal" inputmode="decimal" placeholder="0,00" value="' +
+          esc(itemTotal(s.itens) ? numeroTexto(itemTotal(s.itens).valor) : '') + '"></div>' +
+        '<p class="total" id="sTotal"></p>' +
+        '<label for="sObsOrc">Observação do orçamento (sai no PDF e o cliente vê)</label>' +
+        '<textarea id="sObsOrc" rows="2" placeholder="Ex.: prazo de 2 dias, garantia de 90 dias, material do cliente">' +
+          esc(itemObs(s.itens) ? itemObs(s.itens).descricao : '') + '</textarea>') +
       '<div class="msg hide" id="sMsg" role="alert"></div>' +
       '<button type="button" class="bt pri" id="sSalvar">Salvar</button>' +
       ((s.etapa === 'pedido' || s.etapa === 'orcamento')
@@ -793,12 +817,26 @@ const Quadro = (() => {
     function total() {
       totalEl.textContent = 'Total: ' + App.dinheiro(valorItens(itensDoModal(j)));
     }
+    const soTotalEl = j.el.querySelector('#sSoTotal');
+    function pintaModo() {
+      const on = soTotalEl.checked;
+      j.el.querySelector('#sTotalBox').classList.toggle('hide', !on);
+      itensEl.classList.toggle('soTotal', on);
+      total();
+    }
+    soTotalEl.addEventListener('change', pintaModo);
+    j.el.querySelector('#sValorTotal').addEventListener('input', total);
+    // A descrição do item cresce até 3 linhas enquanto digita.
+    function cresce(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 130) + 'px'; }
+    itensEl.addEventListener('input', ev => { if (ev.target.matches('textarea.desc')) cresce(ev.target); });
     function pintaItens() {
-      const lista = s.itens || [];
+      const lista = (s.itens || []).filter(i => !i || (i.tipo !== 'total' && i.tipo !== 'obs'));
       itensEl.innerHTML = lista.length ? lista.map(linhaItem).join('') : DICA_ITEM;
+      itensEl.querySelectorAll('textarea.desc').forEach(cresce);
       total();
     }
     pintaItens();
+    pintaModo();
 
     // Mostra a lista de preços enquanto digita o nome do item.
     function mostrarSugestoes(inp) {

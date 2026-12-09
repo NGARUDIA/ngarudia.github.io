@@ -117,8 +117,12 @@ const Inicio = (() => {
 
   // Um orçamento esperando o "sim" do cliente.
   function orcamentoHTML(s, aps) {
-    const itens = Array.isArray(s.itens) ? s.itens : [];
-    const total = itens.reduce((t, i) => t + (Number(i && i.valor) || 0), 0);
+    const todos = Array.isArray(s.itens) ? s.itens : [];
+    const soTotal = todos.some(i => i && i.tipo === 'total');   // orçamento só com o valor total
+    const itens = todos.filter(i => i && i.tipo !== 'total' && i.tipo !== 'obs');
+    const obs = todos.find(i => i && i.tipo === 'obs');
+    const valorDe = i => (Number(i && i.valor) || 0) * (Number(i && (i.quantidade || i.qtd)) || 1);
+    const total = todos.reduce((t, i) => t + valorDe(i), 0);
     return '<div class="card">' +
       '<div class="linha">' +
         '<div class="icone atencao" aria-hidden="true">' + Icone.svg('documento') + '</div>' +
@@ -127,9 +131,11 @@ const Inicio = (() => {
       '</div>' +
       (itens.length
         ? '<div class="orcItens">' + itens.map(i =>
-            '<div class="orcItem"><span>' + esc(i.descricao || 'Item') + '</span>' +
-            '<b>' + esc(App.dinheiro(Number(i.valor) || 0)) + '</b></div>').join('') + '</div>' +
-          '<p class="total">Total: ' + esc(App.dinheiro(total)) + '</p>'
+            '<div class="orcItem"><span>' + esc(i.descricao || 'Item') +
+              (Number(i.quantidade || i.qtd) > 1 ? ' (' + esc(String(i.quantidade || i.qtd).replace('.', ',')) + ')' : '') + '</span>' +
+            (soTotal ? '' : '<b>' + esc(App.dinheiro(valorDe(i))) + '</b>') + '</div>').join('') + '</div>' +
+          '<p class="total">Total: ' + esc(App.dinheiro(total)) + '</p>' +
+          (obs ? '<p class="dica"><b>Observação:</b> ' + esc(obs.descricao) + '</p>' : '')
         : '<p class="dica">O escritório explicou o serviço por telefone. Aprove para começar.</p>') +
       '<div class="msg hide" role="alert"></div>' +
       '<button type="button" class="bt pri" data-aprovar="' + esc(s.id) + '">Aprovar este orçamento</button>' +

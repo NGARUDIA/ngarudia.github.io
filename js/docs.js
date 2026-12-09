@@ -633,7 +633,7 @@ const Docs = (() => {
 
   // ---------- orçamento ----------
   function itensComQuantidade(lista) {
-    return (lista || []).map(i => {
+    return (lista || []).filter(i => i && i.tipo !== 'total' && i.tipo !== 'obs').map(i => {
       const qtd = Number(i.quantidade || i.qtd || 1) || 1;
       const valor = Number(i.valor || 0) || 0;
       return {
@@ -652,7 +652,9 @@ const Docs = (() => {
     const c = d.cliente || {};
     const t = tratamento(c);
     const itens = itensComQuantidade(s.itens);
-    const total = itens.reduce((soma, i) => soma + i.total, 0);
+    // Orçamento "só no total": os itens saem sem valor e o preço aparece uma vez embaixo.
+    const soTotal = (s.itens || []).find(i => i && i.tipo === 'total');
+    const total = itens.reduce((soma, i) => soma + i.total, 0) + (soTotal ? Number(soTotal.valor) || 0 : 0);
     const dias = Number(e.validade_orcamento) > 0 ? Number(e.validade_orcamento) : 7;
     const base = s.data || String(s.criado_em || '').slice(0, 10) || hojeISO();
     const ate = somarDias(base, dias);
@@ -662,17 +664,19 @@ const Docs = (() => {
       '<p>' + esc(t.prezado) + ' ' + esc(quemRecebe(c, t)) + ',<br>segue o orçamento solicitado.</p>' +
       '<div class="aviso">Este orçamento é válido até ' + esc(dataBR(ate)) + ' (' + dias + ' dias). ' +
         'Depois dessa data, os valores e a disponibilidade de agenda podem mudar.</div>' +
-      '<table><tr><th>Serviço</th><th class="n">Qtd.</th><th class="n">Valor unit.</th><th class="n">Total</th></tr>' +
+      '<table><tr><th>Serviço</th><th class="n">Qtd.</th>' + (soTotal ? '' : '<th class="n">Valor unit.</th><th class="n">Total</th>') + '</tr>' +
         (itens.length
           ? itens.map(i => '<tr><td><b>' + esc(i.desc) + '</b>' +
               '<br><span style="color:#5f717a;font-size:9pt">' + esc(i.tipo + (i.unidade ? ' · ' + i.unidade : '')) + '</span></td>' +
               '<td class="n">' + esc(String(i.qtd).replace('.', ',')) + (i.unidade ? ' ' + esc(i.unidade) : '') + '</td>' +
-              '<td class="n">' + esc(App.dinheiro(i.valor)) + '</td>' +
-              '<td class="n">' + esc(App.dinheiro(i.total)) + '</td></tr>').join('')
-          : '<tr><td colspan="4">Nenhum item no orçamento.</td></tr>') +
+              (soTotal ? '' : '<td class="n">' + esc(App.dinheiro(i.valor)) + '</td>' +
+              '<td class="n">' + esc(App.dinheiro(i.total)) + '</td>') + '</tr>').join('')
+          : '<tr><td colspan="' + (soTotal ? 2 : 4) + '">Nenhum item no orçamento.</td></tr>') +
       '</table>' +
       '<div class="total">Total: ' + esc(App.dinheiro(total)) + '</div>' +
       (s.descricao ? '<div class="desc">' + esc(s.descricao) + '</div>' : '') +
+      ((s.itens || []).find(i => i && i.tipo === 'obs')
+        ? '<h2>Observação</h2><div class="desc">' + esc((s.itens || []).find(i => i && i.tipo === 'obs').descricao) + '</div>' : '') +
       (e.condicoes ? '<h2>Condições</h2><div class="desc">' + esc(e.condicoes) + '</div>' : '') +
       '<p class="sub" style="margin-top:14px">Responsável: ' + esc(responsavel) +
         (e.telefone ? ' · ' + esc(e.telefone) : '') + '</p>' +
@@ -729,7 +733,8 @@ const Docs = (() => {
     const c = d.cliente || {};
     const t = tratamento(c);
     const itens = itensComQuantidade(s.itens);
-    const total = itens.reduce((soma, i) => soma + i.total, 0);
+    const soTotal = (s.itens || []).find(i => i && i.tipo === 'total');
+    const total = itens.reduce((soma, i) => soma + i.total, 0) + (soTotal ? Number(soTotal.valor) || 0 : 0);
     const desc = s.descricao || itens.map(i => i.desc).filter(Boolean).join('; ') || 'serviço prestado';
     const forma = String((o && o.forma) || '').trim();
     const u = App.ctx() && App.ctx().usuario;
