@@ -973,8 +973,12 @@ const Docs = (() => {
     const contratada = '<b>' + esc(e.nome || 'NG Ar Condicionado') + '</b>, inscrita no CNPJ nº ' +
       esc(e.cnpj || '________________') + ', com sede em ' + esc(e.endereco || '________________') +
       ', doravante denominada <b>CONTRATADA</b>';
-    const contratante = '<b>' + esc(c.nome || 'Cliente') + '</b>, inscrita no CPF/CNPJ nº ' +
-      '________________, com endereço em ' + esc(c.endereco || '________________') +
+    const docN = String(c.documento || '').replace(/\D/g, '');
+    const docTxt = docN.length === 11 ? docN.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')
+      : docN.length === 14 ? docN.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') : '';
+    const contratante = '<b>' + esc(c.nome || 'Cliente') + '</b>, inscrita no ' +
+      (docN.length === 14 ? 'CNPJ' : docN.length === 11 ? 'CPF' : 'CPF/CNPJ') + ' nº ' +
+      esc(docTxt || '________________') + ', com endereço em ' + esc(c.endereco || '________________') +
       ', doravante denominada <b>CONTRATANTE</b>';
 
     const assinaturas = '<table style="margin-top:36px;border:0"><tr>' +

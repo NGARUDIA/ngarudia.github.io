@@ -1501,3 +1501,59 @@ button.linha.toque, a.linha.toque {
 .linha.toque:hover .cresce b { color: var(--azul, #1565c0); }
 .linha.toque:focus-visible { outline: 2px solid var(--azul, #1565c0); outline-offset: 2px; }
 .linha.toque .seta { color: var(--suave); font-size: 20px; line-height: 1; }
+
+/* Rodada das 6 sugestões (2026-12-09.2) */
+.qAtalhos { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 14px; }
+.qAtalhos .miniBt { display: inline-flex; align-items: center; gap: 6px; }
+.qAtalhos .miniBt .ico, .qAtalhos .miniBt svg { width: 16px; height: 16px; }
+.avisoCard .avisoAps { margin: 8px 0; line-height: 1.5; }
+.avisoBts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.avisoBts .bt { flex: 1 1 180px; margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.avisoBts .bt svg { width: 18px; height: 18px; }
+.painelGrade { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 14px 0; }
+@media (min-width: 900px) { .painelGrade { grid-template-columns: repeat(4, 1fr); } }
+.painelKpi { text-align: left; border: 1px solid var(--borda, transparent); font: inherit; color: inherit; }
+button.painelKpi { cursor: pointer; }
+.painelKpi small { display: block; color: var(--suave); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.painelKpi.alerta b { color: var(--vermelho, #c62828); }
+.painelEtapas { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; text-align: center; }
+.painelEtapas b { display: block; font-size: 22px; color: var(--grafite); }
+.painelEtapas span { font-size: 11px; color: var(--suave); }
+.itemTipo.falta { color: var(--vermelho, #c62828); font-weight: 600; }
+.hojeLinha { display: flex; align-items: center; gap: 6px; }
+.hojeLinha + .hojeLinha { border-top: 1px solid var(--linha); }
+.hojeLinha .listaBt { flex: 1; min-width: 0; }
+.hojeCtl { display: flex; gap: 4px; flex: none; }
+.hojeCtl .miniBt { min-width: 34px; padding: 6px 8px; display: inline-flex; align-items: center; justify-content: center; }
+.hojeCtl .miniBt svg { width: 16px; height: 16px; }
+.hojeCtl .miniBt[disabled] { opacity: .35; }
+.btLink { display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+.btLink svg { width: 18px; height: 18px; }
+.histServ { padding: 10px 0; }
+.histServ + .histServ { border-top: 1px solid var(--linha); }
+.histServ .histMat, .histServ .histFotos { font-size: 13px; color: var(--suave); margin-top: 4px; }
+.histFotos { display: flex; flex-wrap: wrap; gap: 6px; }
+.histFotos a { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 8px; background: var(--azul-bg); color: var(--azul-esc); text-decoration: none; font-size: 12px; }
+@media (max-width: 420px) { .hojeLinha .listaBt .selo, .hojeLinha .listaBt .seta { display: none; } }
+
+/* Revisão no celular (2026-12-09.3): toque mínimo de 40 px e abas que quebram linha. */
+.qMais { width: auto !important; display: inline-flex; align-items: center; gap: 6px; padding: 12px 14px !important; }
+.qMais svg { width: 18px; height: 18px; }
+@media (max-width: 600px) {
+  .miniBt { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .finOlho { min-height: 40px; }
+  .hojeCtl .miniBt { min-width: 40px; min-height: 40px; }
+  .cfgAbas { display: grid; grid-template-columns: repeat(3, 1fr); overflow: visible; }
+  .cfgAbas button { min-height: 42px; justify-content: center; }
+  .menuFlut button { min-height: 48px; }
+  .etapaChip { min-height: 40px; }
+}
+@media (max-width: 600px) { .cfgAbas.duas { grid-template-columns: 1fr 1fr; } }
+.sTopo button { min-height: 40px; padding: 8px 12px; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
+.cresce b a[href^="tel:"] { color: var(--azul-esc); text-decoration: none; }
+a.bt { text-decoration: none; }
+@media (max-width: 600px) {
+  .busca input { flex: 1 1 100%; }
+  .busca #qNovo { flex: 1 1 auto; width: auto; }
+  .busca .qMais { flex: none; }
+}

@@ -62,11 +62,37 @@ const Hoje = (() => {
   }
 
   // Hoje = serviço em campo + os marcados para hoje ou antes. Os de outro dia ficam para o dia deles.
+  // A ordem: o que está em campo primeiro; depois a ordem que o técnico escolheu (setas ▲▼,
+  // guardada neste celular); o resto pela data.
+  function chaveOrdem() { return 'ng_ordem_dia_' + (ctxAtual && ctxAtual.usuario.id) + '_' + hojeISO(); }
+  function ordemLer() { try { return JSON.parse(localStorage.getItem(chaveOrdem()) || '[]'); } catch (e) { return []; } }
+  function ordemGravar(ids) { try { localStorage.setItem(chaveOrdem(), JSON.stringify(ids)); } catch (e) { /* sem memória */ } }
   function doDia() {
     const hoje = hojeISO();
+    const ordem = ordemLer();
+    const pos = s => { const i = ordem.indexOf(s.id); return i < 0 ? 999 : i; };
     return (dados.servicos || [])
       .filter(s => etapaLocal(s) !== 'concluido')
-      .filter(s => etapaLocal(s) === 'em_campo' || !s.data || s.data <= hoje);
+      .filter(s => etapaLocal(s) === 'em_campo' || !s.data || s.data <= hoje)
+      .sort((a, b) => ((etapaLocal(b) === 'em_campo') - (etapaLocal(a) === 'em_campo')) ||
+        (pos(a) - pos(b)) || String(a.data || '9999').localeCompare(String(b.data || '9999')));
+  }
+  function mover(id, passo) {
+    const ids = doDia().filter(s => etapaLocal(s) !== 'em_campo').map(s => s.id);
+    const i = ids.indexOf(id), j = i + passo;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    ids.splice(j, 0, ids.splice(i, 1)[0]);
+    ordemGravar(ids);
+    desenhar();
+  }
+  // Rota no Google Maps passando por todos os endereços do dia, na ordem da lista.
+  function rotaUrl(lista) {
+    const ends = lista.map(s => String(clienteDe(s.cliente_id).endereco || '').trim()).filter(Boolean);
+    if (!ends.length) return '';
+    const destino = ends[ends.length - 1];
+    const meio = ends.slice(0, -1).slice(0, 9);
+    return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(destino) +
+      (meio.length ? '&waypoints=' + encodeURIComponent(meio.join('|')) : '');
   }
 
   function mapaUrl(endereco) {
@@ -96,6 +122,18 @@ const Hoje = (() => {
   }
 
   function linhaServico(s) {
+    const end = String(clienteDe(s.cliente_id).endereco || '').trim();
+    const ids = doDia().filter(x => etapaLocal(x) !== 'em_campo').map(x => x.id);
+    const i = ids.indexOf(s.id);
+    return '<div class="hojeLinha">' + botaoServico(s) +
+      '<div class="hojeCtl">' +
+        (end ? '<a class="miniBt" href="' + esc(mapaUrl(end)) + '" target="_blank" rel="noopener" aria-label="Abrir o endereço no mapa">' + Icone.svg('mapa') + '</a>' : '') +
+        '<button type="button" class="miniBt" data-sobe="' + esc(s.id) + '" aria-label="Subir na lista"' + (i <= 0 ? ' disabled' : '') + '>▲</button>' +
+        '<button type="button" class="miniBt" data-desce="' + esc(s.id) + '" aria-label="Descer na lista"' + (i === ids.length - 1 ? ' disabled' : '') + '>▼</button>' +
+      '</div></div>';
+  }
+
+  function botaoServico(s) {
     const cli = clienteDe(s.cliente_id);
     const aps = aparelhosDe(s);
     const emCampo = etapaLocal(s) === 'em_campo';
@@ -153,6 +191,7 @@ const Hoje = (() => {
     const atual = emCampo || lista[0] || null;
     const outros = lista.filter(s => !atual || s.id !== atual.id);
     const nome = String(ctxAtual.usuario.nome || '').split(/\s+/)[0];
+    const rota = lista.length > 1 ? rotaUrl(lista) : '';
 
     elAtual.innerHTML =
       App.cabecalho(saudacao() + ', ' + nome, dataLonga()) +
@@ -162,7 +201,10 @@ const Hoje = (() => {
         ? cartaoAgora(atual) +
           (outros.length
             ? '<div class="rot">Depois · ' + outros.length + ' serviço' + (outros.length > 1 ? 's' : '') + '</div>' +
-              '<div class="card lista" style="padding-top:4px;padding-bottom:4px">' + outros.map(linhaServico).join('') + '</div>'
+              '<div class="card lista" style="padding-top:4px;padding-bottom:4px">' + outros.map(linhaServico).join('') + '</div>' +
+              (rota ? '<a class="bt sec2 btLink" id="hRota" href="' + esc(rota) + '" target="_blank" rel="noopener">' + Icone.svg('mapa') +
+                ' Rota do dia no Maps (' + lista.length + ' paradas)</a>' : '') +
+              '<p class="dica centro">Use ▲▼ para pôr as visitas na ordem em que vai fazer.</p>'
             : '')
         : '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('hoje') + '</div>' +
           '<h2>Nenhum serviço para hoje</h2><p>Quando o escritório marcar, o serviço aparece aqui.</p></div>') +
@@ -187,6 +229,8 @@ const Hoje = (() => {
 
     elAtual.querySelectorAll('[data-serv]').forEach(x =>
       x.addEventListener('click', () => App.ir('servico', { id: x.dataset.serv })));
+    elAtual.querySelectorAll('[data-sobe]').forEach(x => x.addEventListener('click', () => mover(x.dataset.sobe, -1)));
+    elAtual.querySelectorAll('[data-desce]').forEach(x => x.addEventListener('click', () => mover(x.dataset.desce, 1)));
 
     ligarFila();
   }
@@ -268,6 +312,19 @@ const Hoje = (() => {
       desenhar();
       marcaAtualizado();
       ligarAtualizacao();
+      if (!veioDoCache) guardarParaSemSinal();
+    }
+  }
+
+  // Sem sinal: guarda já neste celular cada serviço do dia (checklist, aparelhos), para
+  // abrir mesmo os que ainda não foram abertos quando a internet cair no cliente.
+  async function guardarParaSemSinal() {
+    const lista = (doDia() || []).slice(0, 15);
+    for (const s of lista) {
+      try {
+        const d = await BD.tecnicoServico(s.id);
+        if (d) Fila.cacheSalvar('servico_' + s.id, d);
+      } catch (e) { return; }   // caiu o sinal: para e tenta na próxima abertura
     }
   }
 

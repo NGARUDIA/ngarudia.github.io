@@ -293,6 +293,7 @@ const Quadro = (() => {
       '<div class="busca">' +
         '<input id="qBusca" type="search" placeholder="Buscar cliente, aparelho ou código NG-…" value="' + esc(busca) + '" aria-label="Buscar no quadro">' +
         '<button type="button" class="bt pri" id="qNovo">+ Novo serviço</button>' +
+        '<button type="button" class="bt sec2 qMais" id="qMais" aria-label="Mais opções" aria-haspopup="menu">' + Icone.svg('menu') + '<span>Mais</span></button>' +
       '</div>' +
       '<div id="qKpis">' + kpisHTML() + '</div>' +
       '<div class="quadro" id="qQuadro"></div>' +
@@ -303,6 +304,13 @@ const Quadro = (() => {
     const campo = el.querySelector('#qBusca');
     campo.addEventListener('input', () => { busca = campo.value; pintaQuadro(); });
     el.querySelector('#qNovo').addEventListener('click', novo);
+    // Um menu só para os atalhos (Painel, A avisar, Estoque), para o topo do quadro não encher.
+    const bMais = el.querySelector('#qMais');
+    bMais.addEventListener('click', () => App.menuFlutuante(bMais, [
+      { v: 'painel', t: 'Painel do mês', d: 'dinheiro, parados e estoque' },
+      { v: 'lembretes', t: 'A avisar (manutenção)', d: 'lembrete pelo WhatsApp' },
+      { v: 'estoque', t: 'Estoque', d: 'peças e gás' }
+    ], '', v => v === 'estoque' ? App.ir('config', { aba: 'estoque' }) : App.ir(v)));
 
     const q = el.querySelector('#qQuadro');
     ligaArraste(q);
@@ -613,6 +621,7 @@ const Quadro = (() => {
       // Tipo e unidade só entram quando vieram da tabela de preços (itens antigos não têm).
       if (linha.dataset.tipo === 'material') item.tipo = 'material';
       if (linha.dataset.unidade) item.unidade = linha.dataset.unidade;
+      if (linha.dataset.preco) item.preco_id = Number(linha.dataset.preco);
       return item;
     });
   }
@@ -630,26 +639,55 @@ const Quadro = (() => {
   // preenche a descrição, o tipo, a unidade e o valor. Serviços e materiais vêm juntos.
   function nomeTipo(p) { return p.tipo === 'material' ? 'Material' : 'Serviço'; }
 
+  // Estoque (sql/22): o material da tabela de preços pelo id ou, nos itens antigos, pelo nome.
+  function precoDoItem(precoId, nome) {
+    const lista = dados.precos || [];
+    if (precoId) { const p = lista.find(x => String(x.id) === String(precoId)); if (p) return p; }
+    const n = App.normaliza(nome || '').trim();
+    return n ? lista.find(x => x.tipo === 'material' && App.normaliza(x.servico).trim() === n) || null : null;
+  }
+  function qtdTexto(n) { return String(Math.round(Number(n) * 1000) / 1000).replace('.', ','); }
+  function estoqueTexto(p, qtd) {
+    if (!p || p.tipo !== 'material' || p.estoque === null || p.estoque === undefined) return '';
+    const tem = Number(p.estoque) || 0;
+    const un = p.unidade || 'un';
+    if (qtd && qtd > tem) return ' · só ' + qtdTexto(tem) + ' ' + un + ' no estoque';
+    return ' · estoque: ' + qtdTexto(tem) + ' ' + un;
+  }
+  function etiquetaItem(linha) {
+    const el = linha.querySelector('.itemTipo');
+    if (!el) return;
+    const p = precoDoItem(linha.dataset.preco, linha.querySelector('.desc').value);
+    const qtd = App.numero(linha.querySelector('.qtd').value) || 1;
+    const est = linha.dataset.tipo === 'material' ? estoqueTexto(p, qtd) : '';
+    el.textContent = nomeTipo({ tipo: linha.dataset.tipo }) +
+      (linha.dataset.unidade && linha.dataset.unidade !== 'un' ? ' · ' + linha.dataset.unidade : '') + est;
+    el.classList.toggle('falta', /só /.test(est));
+  }
+
   function sugestoesHTML(texto) {
     const alvo = App.normaliza(texto).trim();
     if (!alvo) return '';
     return (dados.precos || [])
       .filter(p => App.normaliza(p.servico).indexOf(alvo) >= 0)
       .slice(0, 8)
-      .map(p => '<button type="button" class="sugBt" data-nome="' + esc(p.servico) + '" data-valor="' + esc(String(p.valor)) +
+      .map(p => '<button type="button" class="sugBt" data-preco="' + esc(String(p.id || '')) + '" data-nome="' + esc(p.servico) + '" data-valor="' + esc(String(p.valor)) +
         '" data-tipo="' + esc(p.tipo === 'material' ? 'material' : 'servico') + '" data-unidade="' + esc(p.unidade || '') + '">' +
         '<b>' + esc(p.servico) + '</b>' +
-        '<span>' + esc(nomeTipo(p) + (p.unidade && p.unidade !== 'un' ? ' · ' + p.unidade : '') + ' · ' + App.dinheiro(p.valor)) + '</span></button>')
+        '<span>' + esc(nomeTipo(p) + (p.unidade && p.unidade !== 'un' ? ' · ' + p.unidade : '') + ' · ' + App.dinheiro(p.valor) + estoqueTexto(p)) + '</span></button>')
       .join('');
   }
 
   function linhaItem(it) {
     const tipo = it.tipo === 'material' ? 'material' : 'servico';
     const unidade = it.unidade || '';
-    return '<div class="itemOrc" data-tipo="' + esc(tipo) + '" data-unidade="' + esc(unidade) + '">' +
+    const p = tipo === 'material' ? precoDoItem(it.preco_id, it.descricao) : null;
+    const est = estoqueTexto(p, Number(it.quantidade || it.qtd) || 1);
+    return '<div class="itemOrc" data-tipo="' + esc(tipo) + '" data-unidade="' + esc(unidade) + '"' +
+      (it.preco_id ? ' data-preco="' + esc(String(it.preco_id)) + '"' : '') + '>' +
       '<div class="itemOrcDesc">' +
         '<input class="desc" placeholder="O que é (ex.: capacitor, tubulação)" value="' + esc(it.descricao) + '">' +
-        '<small class="itemTipo">' + esc(nomeTipo(it) + (unidade ? ' · ' + unidade : '')) + '</small>' +
+        '<small class="itemTipo' + (/só /.test(est) ? ' falta' : '') + '">' + esc(nomeTipo(it) + (unidade ? ' · ' + unidade : '') + est) + '</small>' +
         '<div class="sugestoes hide"></div>' +
       '</div>' +
       '<input class="qtd" inputmode="decimal" placeholder="1" value="' + esc(numeroTexto(it.quantidade || it.qtd || 1)) + '" aria-label="Quantidade">' +
@@ -771,7 +809,12 @@ const Quadro = (() => {
       box.classList.toggle('hide', !html);
     }
     itensEl.addEventListener('input', ev => {
-      if (ev.target.classList.contains('desc')) mostrarSugestoes(ev.target);
+      const linha = ev.target.closest('.itemOrc');
+      if (ev.target.classList.contains('desc')) {
+        if (linha) delete linha.dataset.preco;   // nome mudou à mão: o material é achado pelo nome
+        mostrarSugestoes(ev.target);
+      }
+      if (linha) etiquetaItem(linha);
       total();
     });
     itensEl.addEventListener('focusin', ev => {
@@ -791,9 +834,8 @@ const Quadro = (() => {
         linha.querySelector('.num').value = String(Number(sug.dataset.valor) || 0).replace('.', ',');
         linha.dataset.tipo = sug.dataset.tipo === 'material' ? 'material' : 'servico';
         linha.dataset.unidade = sug.dataset.unidade || '';
-        const etiqueta = linha.querySelector('.itemTipo');
-        if (etiqueta) etiqueta.textContent = nomeTipo({ tipo: linha.dataset.tipo }) +
-          (linha.dataset.unidade && linha.dataset.unidade !== 'un' ? ' · ' + linha.dataset.unidade : '');
+        if (sug.dataset.preco) linha.dataset.preco = sug.dataset.preco; else delete linha.dataset.preco;
+        etiquetaItem(linha);
         const box = linha.querySelector('.sugestoes');
         if (box) { box.innerHTML = ''; box.classList.add('hide'); }
         total();

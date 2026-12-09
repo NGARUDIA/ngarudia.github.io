@@ -230,9 +230,19 @@ const BD = (() => {
   async function servicosDoAparelho(aparelhoId) {
     precisa();
     const { data, error } = await cli.from('servicos')
-      .select('id,etapa,data,descricao,origem,cancelado_motivo,cancelado_em')
+      .select('id,etapa,data,descricao,origem,cancelado_motivo,cancelado_em,itens')
       .contains('aparelhos', [aparelhoId])
       .order('data', { ascending: false, nullsFirst: false });
+    if (error) throw traduz(error);
+    return data || [];
+  }
+
+  // Fotos, assinatura e relatório de vários serviços (o histórico do aparelho).
+  async function documentosDosServicos(ids) {
+    precisa();
+    if (!ids || !ids.length) return [];
+    const { data, error } = await cli.from('documentos')
+      .select('id,servico_id,tipo,nome,url,criado_em').in('servico_id', ids).order('criado_em');
     if (error) throw traduz(error);
     return data || [];
   }
@@ -311,11 +321,10 @@ const BD = (() => {
 
   async function precos() {
     precisa();
-    const { data, error } = await cli.from('precos')
-      .select('id,servico,valor,ordem,tipo,unidade')
-      .order('tipo')
-      .order('ordem')
-      .order('servico');
+    const busca = campos => cli.from('precos').select(campos).order('tipo').order('ordem').order('servico');
+    let { data, error } = await busca('id,servico,valor,ordem,tipo,unidade,estoque,estoque_minimo');
+    // Enquanto o sql/22 não rodar, as colunas do estoque não existem: segue sem elas.
+    if (error && /estoque/i.test(error.message || '')) ({ data, error } = await busca('id,servico,valor,ordem,tipo,unidade'));
     if (error) throw traduz(error);
     return data || [];
   }
@@ -460,12 +469,13 @@ const BD = (() => {
 
   async function cliente(id) {
     precisa();
-    const { data, error } = await cli.from('clientes')
-      .select('id,nome,telefone,endereco,plano,valor_plano,' +
-        'contrato_inicio,contrato_fim,dia_vencimento,art_trt,contrato_obs,aparelhos_plano,' +
-        'genero,pessoa,contato_local,contrato_assinado_url,contrato_assinado_nome,contrato_assinado_em')
-      .eq('id', id)
-      .maybeSingle();
+    const base = 'id,nome,telefone,endereco,plano,valor_plano,' +
+      'contrato_inicio,contrato_fim,dia_vencimento,art_trt,contrato_obs,aparelhos_plano,' +
+      'genero,pessoa,contato_local,contrato_assinado_url,contrato_assinado_nome,contrato_assinado_em';
+    const busca = campos => cli.from('clientes').select(campos).eq('id', id).maybeSingle();
+    let { data, error } = await busca(base + ',documento');
+    // Enquanto o sql/23 não rodar, a coluna do CPF/CNPJ não existe: segue sem ela.
+    if (error && /documento/i.test(error.message || '')) ({ data, error } = await busca(base));
     if (error) throw traduz(error);
     return data;
   }
@@ -567,7 +577,7 @@ const BD = (() => {
     precisa();
     const [s, c, a, p, d] = await Promise.all([
       cli.from('servicos')
-        .select('id,etapa,cliente_id,aparelhos,tecnico_id,data,descricao,itens,origem,contato_nome,contato_telefone,criado_em,acompanhar,cancelado_motivo')
+        .select('id,etapa,cliente_id,aparelhos,tecnico_id,data,descricao,itens,origem,contato_nome,contato_telefone,criado_em,atualizado_em,acompanhar,cancelado_motivo')
         .not('etapa', 'in', '(pago,cancelado)')
         .order('criado_em', { ascending: true }),
       cli.from('clientes').select('id,nome,telefone,genero,pessoa,contato_local').order('nome'),
@@ -635,6 +645,8 @@ const BD = (() => {
       pessoa: d.pessoa === 'juridica' ? 'juridica' : 'fisica',
       contato_local: String(d.contato_local || '').trim() || null
     };
+    // CPF/CNPJ (sql/23): só números. Só vai quando a tela mandou (campo existe).
+    if (d.documento !== undefined) campos.documento = String(d.documento || '').replace(/\D/g, '') || null;
     const q = d.id
       ? cli.from('clientes').update(campos).eq('id', d.id)
       : cli.from('clientes').insert(campos);
@@ -696,6 +708,51 @@ const BD = (() => {
     const erro = doMes.error || abertos.error;
     if (erro) throw traduz(erro);
     return { mes: mes, doMes: doMes.data || [], abertos: abertos.data || [] };
+  }
+
+  // ---------- Estoque (sql/22): fica nos materiais da tabela de preços ----------
+  async function estoqueMover(precoId, qtd, motivo) {
+    precisa();
+    const { data, error } = await cli.rpc('estoque_mover', { p_preco: precoId, p_qtd: qtd, p_motivo: motivo || '' });
+    if (error) throw traduz(error);
+    return data;
+  }
+  async function estoqueMinimo(precoId, minimo) {
+    precisa();
+    const { error } = await cli.rpc('estoque_minimo', { p_preco: precoId, p_minimo: minimo });
+    if (error) throw traduz(error);
+  }
+  async function estoqueMovs(precoId) {
+    precisa();
+    const { data, error } = await cli.from('estoque_mov')
+      .select('id,quantidade,saldo,motivo,servico_id,criado_em')
+      .eq('preco_id', precoId).order('criado_em', { ascending: false }).limit(30);
+    if (error) throw traduz(error);
+    return data || [];
+  }
+
+  // ---------- Avisos de manutenção (sql/22): quem já foi lembrado pelo WhatsApp ----------
+  async function avisos(desde) {
+    precisa();
+    const { data, error } = await cli.from('avisos')
+      .select('id,cliente_id,aparelhos,tipo,enviado_em')
+      .gte('enviado_em', desde).order('enviado_em', { ascending: false });
+    if (error) throw traduz(error);
+    return data || [];
+  }
+  async function avisoRegistrar(d) {
+    precisa();
+    const { data, error } = await cli.from('avisos').insert({
+      cliente_id: d.cliente_id, aparelhos: d.aparelhos || [], tipo: d.tipo === 'pmoc' ? 'pmoc' : 'manutencao',
+      texto: String(d.texto || '').slice(0, 2000)
+    }).select('id,cliente_id,aparelhos,tipo,enviado_em').maybeSingle();
+    if (error) throw traduz(error);
+    return data;
+  }
+  async function avisoApagar(id) {
+    precisa();
+    const { error } = await cli.from('avisos').delete().eq('id', id);
+    if (error) throw traduz(error);
   }
 
   // Lançamentos de um período ("2026-12" ou "2026"), para o relatório do contador.
@@ -1173,6 +1230,7 @@ const BD = (() => {
     documentoDados, arquivoSalvar, contratoAssinadoSalvar, ajudante,
     oQueDepende, clienteExcluir, aparelhoExcluir,
     servicoCancelar, pessoaPapel, senhaTrocada, minhaSenha, acompanhar, servicoNovoLink,
-    pessoasTodas, servicosTecnico, servicosDoCliente, servicoQuadro
+    pessoasTodas, servicosTecnico, servicosDoCliente, servicoQuadro,
+    estoqueMover, estoqueMinimo, estoqueMovs, avisos, avisoRegistrar, avisoApagar, documentosDosServicos
   };
 })();

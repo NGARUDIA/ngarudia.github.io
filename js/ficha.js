@@ -19,23 +19,42 @@ const Ficha = (() => {
     em_campo: 'atencao', concluido: 'ok', pago: 'ok', cancelado: 'cinza'
   };
 
-  function historico(lista) {
+  // Histórico do aparelho: cada serviço com o que foi trocado (materiais do orçamento),
+  // as fotos e a assinatura (links do Drive) e o relatório da visita, quando já foi feito.
+  function historico(lista, docs) {
     if (!lista || !lista.length) {
       return '<div class="card"><p class="dica">Nenhum serviço registrado para este aparelho ainda.</p></div>';
     }
-    return '<div class="card">' + lista.map(s =>
-      '<div class="linha">' +
-        '<div class="cresce">' +
-          '<b>' + App.esc(s.descricao || ETAPA[s.etapa] || 'Serviço') + '</b>' +
-          '<span>' + (s.data ? App.dataBR(s.data) : 'sem data') + ' · ' + App.esc(ETAPA[s.etapa] || s.etapa) +
-            (s.etapa === 'cancelado' && s.cancelado_motivo ? ' · ' + App.esc(s.cancelado_motivo) : '') + '</span>' +
+    const qtd = n => String(Math.round(Number(n || 1) * 1000) / 1000).replace('.', ',');
+    return '<div class="card">' + lista.map(s => {
+      const mats = (s.itens || []).filter(i => i.tipo === 'material');
+      const meus = (docs || []).filter(d => d.servico_id === s.id && d.url && /^https:\/\//.test(d.url));
+      const feito = s.etapa === 'concluido' || s.etapa === 'pago';
+      return '<div class="histServ">' +
+        '<div class="linha">' +
+          '<div class="cresce">' +
+            '<b>' + App.esc(s.descricao || ETAPA[s.etapa] || 'Serviço') + '</b>' +
+            '<span>' + (s.data ? App.dataBR(s.data) : 'sem data') + ' · ' + App.esc(ETAPA[s.etapa] || s.etapa) +
+              (s.etapa === 'cancelado' && s.cancelado_motivo ? ' · ' + App.esc(s.cancelado_motivo) : '') + '</span>' +
+          '</div>' +
+          '<span class="selo ' + (COR[s.etapa] || 'info') + '">' + App.esc(ETAPA[s.etapa] || s.etapa) + '</span>' +
         '</div>' +
-        '<span class="selo ' + (COR[s.etapa] || 'info') + '">' + App.esc(ETAPA[s.etapa] || s.etapa) + '</span>' +
-      '</div>'
-    ).join('') + '</div>';
+        (mats.length
+          ? '<div class="histMat">Peças e materiais: ' + mats.map(i => App.esc(qtd(i.quantidade || i.qtd) + ' ' + (i.unidade || 'un') + ' ' + i.descricao)).join(', ') + '</div>'
+          : '') +
+        ((meus.length || feito)
+          ? '<div class="histFotos">' +
+              (feito ? '<a href="#" data-relatorio="' + App.esc(s.id) + '">' + Icone.svg('documento') + ' Relatório</a>' : '') +
+              meus.map((d, k) => '<a href="' + App.esc(d.url) + '" target="_blank" rel="noopener">' +
+                Icone.svg(d.tipo === 'foto' ? 'foto' : 'documento') + ' ' +
+                App.esc(d.tipo === 'assinatura' ? 'Assinatura' : d.tipo === 'foto' ? 'Foto ' + (k + 1) : (d.nome || 'Arquivo')) + '</a>').join('') +
+            '</div>'
+          : '') +
+      '</div>';
+    }).join('') + '</div>';
   }
 
-  function desenha(el, ctx, a, servicos, etiquetas) {
+  function desenha(el, ctx, a, servicos, etiquetas, docs) {
     const escritorio = ctx.usuario.papel === 'escritorio';
     const tecnico = ctx.usuario.papel === 'tecnico';
     const dias = App.diasAte(a.proxima);
@@ -69,7 +88,7 @@ const Ficha = (() => {
             : '')
         : '') +
       '<div class="rot">Histórico</div>' +
-      historico(servicos) +
+      historico(servicos, docs) +
       (escritorio
         ? '<button type="button" class="bt sec2" id="bExcluirApa">Excluir este aparelho</button>'
         : '') +
@@ -172,7 +191,22 @@ const Ficha = (() => {
       catch (e) { /* sem o sql/11-etiquetas.sql a ficha continua abrindo */ }
     }
 
-    desenha(el, ctx, a, servicos, etiquetas);
+    let docs = [];
+    try { docs = await BD.documentosDosServicos(servicos.map(s => s.id)); }
+    catch (e) { /* sem fotos, o histórico continua */ }
+
+    desenha(el, ctx, a, servicos, etiquetas, docs);
+    el.querySelectorAll('[data-relatorio]').forEach(x => x.addEventListener('click', async ev => {
+      ev.preventDefault();
+      try { await Docs.ver('relatorio', x.dataset.relatorio); }
+      catch (e) { alertaFicha(el, e.message || 'Não deu para abrir o relatório.'); }
+    }));
+  }
+
+  function alertaFicha(el, texto) {
+    let m = el.querySelector('#fMsgHist');
+    if (!m) { m = document.createElement('div'); m.id = 'fMsgHist'; m.setAttribute('role', 'alert'); el.appendChild(m); }
+    m.className = 'msg err'; m.textContent = texto;
   }
 
   // ---------- Etiquetas ----------

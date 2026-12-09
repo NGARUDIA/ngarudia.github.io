@@ -1,6 +1,6 @@
 /* =====================================================================================
    configuracoes.js — a tela Configurações do escritório (tarefa 12).
-   Cinco abas, tudo salvando na hora (sem botão de salvar):
+   Seis abas (Estoque entrou na 2026-12-09.2), tudo salvando na hora (sem botão de salvar):
      • Empresa      — dados da NG, logo, validade/condições e rodapé dos documentos;
      • Equipe       — pessoas do escritório e técnicos, com criar, ativar/desativar e senha;
      • Checklists   — os modelos por tipo de aparelho (item, grupo, resposta, ordem…);
@@ -16,6 +16,7 @@ const Configuracoes = (() => {
     { id: 'acessos',   nome: 'Acessos',   ico: 'clientes' },
     { id: 'checklists', nome: 'Checklists', ico: 'checagem' },
     { id: 'precos',    nome: 'Preços',    ico: 'dinheiro' },
+    { id: 'estoque',   nome: 'Estoque',   ico: 'etiqueta' },
     { id: 'textos',    nome: 'Textos',    ico: 'documento' }
   ];
   const PAPEIS = { escritorio: 'Escritório', tecnico: 'Técnico', cliente: 'Cliente' };
@@ -120,8 +121,9 @@ const Configuracoes = (() => {
   }
 
   // ---------- abrir e carregar ----------
-  async function abrir(el) {
+  async function abrir(el, ctx, args) {
     elAtual = el;
+    if (args && args.aba && ABAS.some(a => a.id === args.aba)) aba = args.aba;
     el.innerHTML = App.cabecalho('Configurações', 'Escritório') +
       '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('config') + '</div>' +
       '<p>Buscando as configurações…</p></div>';
@@ -191,6 +193,7 @@ const Configuracoes = (() => {
     else if (aba === 'acessos') renderAcessos();
     else if (aba === 'checklists') renderChecklists();
     else if (aba === 'precos') renderPrecos();
+    else if (aba === 'estoque') renderEstoque();
     else renderTextos();
   }
 
@@ -1155,6 +1158,106 @@ const Configuracoes = (() => {
       },
       depois: renderPrecos
     });
+  }
+
+  // ---------- ESTOQUE (sql/22) ----------
+  // O estoque fica nos materiais da aba Preços. Aqui: quanto tem, o mínimo para o alerta,
+  // entrada (compra), saída/ajuste e o histórico. Quando um serviço é concluído, os materiais
+  // do orçamento saem sozinhos (o banco faz isso).
+  function qtdTxt(n) { return String(Math.round(Number(n) * 1000) / 1000).replace('.', ','); }
+
+  function renderEstoque() {
+    const corpo = corpoEl();
+    const mats = (dados.precos || []).filter(p => p.tipo === 'material' && p.id);
+    const semColuna = mats.length && mats.every(p => !('estoque' in p));
+    if (semColuna) {
+      corpo.innerHTML = '<div class="msg err">O estoque precisa do sql/22-estoque-avisos.sql no Supabase.</div>';
+      return;
+    }
+    const comCtrl = mats.filter(p => p.estoque !== null && p.estoque !== undefined);
+    const semCtrl = mats.filter(p => p.estoque === null || p.estoque === undefined);
+    const linha = p => {
+      const baixo = p.estoque_minimo !== null && p.estoque_minimo !== undefined && Number(p.estoque) <= Number(p.estoque_minimo);
+      return '<button type="button" class="linha toque" data-mat="' + esc(String(p.id)) + '">' +
+        '<div class="cresce"><b>' + esc(p.servico) + '</b><span>' +
+          (p.estoque_minimo !== null && p.estoque_minimo !== undefined ? 'mínimo ' + esc(qtdTxt(p.estoque_minimo)) + ' ' + esc(p.unidade || 'un') : 'sem mínimo') +
+        '</span></div>' +
+        '<span class="selo ' + (baixo ? 'ruim' : 'ok') + '">' + esc(qtdTxt(p.estoque)) + ' ' + esc(p.unidade || 'un') + '</span>' +
+        '<span class="seta" aria-hidden="true">›</span></button>';
+    };
+    corpo.innerHTML =
+      '<p class="dica">O estoque vale para os <b>materiais</b> da aba Preços (gás, capacitor, tubulação…). ' +
+        'Quando um serviço é concluído, o que está no orçamento sai do estoque sozinho; se ele for cancelado depois, volta. ' +
+        'Toque num material para dar entrada, ajustar ou ver o histórico.</p>' +
+      '<div class="card">' + (comCtrl.length ? comCtrl.map(linha).join('')
+        : '<p class="dica" style="margin:0">Nenhum material com estoque ainda. Escolha um abaixo para começar a controlar.</p>') + '</div>' +
+      (semCtrl.length
+        ? '<div class="rot">Materiais sem controle de estoque</div><div class="card">' + semCtrl.map(p =>
+            '<button type="button" class="linha toque" data-mat="' + esc(String(p.id)) + '"><div class="cresce"><b>' + esc(p.servico) + '</b>' +
+            '<span>Toque para começar a controlar</span></div><span class="seta" aria-hidden="true">›</span></button>').join('') + '</div>'
+        : '') +
+      (mats.length ? '' : '<p class="dica">Cadastre os materiais na aba Preços (tipo Material) e volte aqui.</p>');
+    corpo.querySelectorAll('[data-mat]').forEach(b => b.addEventListener('click', () => {
+      const p = mats.find(x => String(x.id) === b.dataset.mat);
+      if (p) janelaEstoque(p);
+    }));
+  }
+
+  async function janelaEstoque(p) {
+    const un = p.unidade || 'un';
+    const temCtrl = p.estoque !== null && p.estoque !== undefined;
+    const j = App.janela(
+      '<h2>' + esc(p.servico) + '</h2>' +
+      '<p class="dica">' + (temCtrl ? 'Tem <b>' + esc(qtdTxt(p.estoque)) + ' ' + esc(un) + '</b> no estoque.' : 'Ainda sem controle: comece dando entrada no que tem hoje.') + '</p>' +
+      '<label for="eQtd">Quantidade (' + esc(un) + ')</label><input id="eQtd" inputmode="decimal" placeholder="0">' +
+      '<label for="eMot">Motivo (opcional)</label><input id="eMot" placeholder="Ex.: compra na loja X, perda, contagem">' +
+      '<div class="grid2" style="margin-top:12px">' +
+        '<button type="button" class="bt pri" id="eEntra">+ Entrada</button>' +
+        '<button type="button" class="bt sec2" id="eSai"' + (temCtrl ? '' : ' disabled') + '>− Saída / ajuste</button>' +
+      '</div>' +
+      '<label for="eMin">Mínimo para o alerta de "acabando" (' + esc(un) + ')</label>' +
+      '<div class="grid2"><input id="eMin" inputmode="decimal" placeholder="vazio = sem alerta" value="' +
+        esc(p.estoque_minimo !== null && p.estoque_minimo !== undefined ? qtdTxt(p.estoque_minimo) : '') + '">' +
+        '<button type="button" class="bt sec2" id="eMinSalvar"' + (temCtrl ? '' : ' disabled') + '>Salvar mínimo</button></div>' +
+      '<div id="eMsg" class="msg hide" role="alert"></div>' +
+      '<div class="rot">Últimos movimentos</div><div id="eHist" class="card"><p class="dica" style="margin:0">Buscando…</p></div>');
+    const m = j.el.querySelector('#eMsg');
+    const erro = e => { m.textContent = e.message || 'Não deu para salvar.'; m.className = 'msg err'; };
+    async function mover(sinal) {
+      const n = App.numero(j.el.querySelector('#eQtd').value);
+      if (!isFinite(n) || n <= 0) { erro(new Error('Informe a quantidade.')); return; }
+      try {
+        const saldo = await BD.estoqueMover(p.id, sinal * n, j.el.querySelector('#eMot').value);
+        p.estoque = Number(saldo);
+        j.fechar ? j.fechar() : j.el.remove();
+        status('Estoque de ' + p.servico + ': ' + qtdTxt(p.estoque) + ' ' + un + '.', 'ok');
+        if (typeof Quadro !== 'undefined' && Quadro.recarregarPrecos) Quadro.recarregarPrecos();
+        renderEstoque();
+      } catch (e) { erro(e); }
+    }
+    j.el.querySelector('#eEntra').addEventListener('click', () => mover(1));
+    j.el.querySelector('#eSai').addEventListener('click', () => mover(-1));
+    j.el.querySelector('#eMinSalvar').addEventListener('click', async () => {
+      const v = j.el.querySelector('#eMin').value.trim();
+      const n = v ? App.numero(v) : null;
+      if (v && (!isFinite(n) || n < 0)) { erro(new Error('Confira o mínimo.')); return; }
+      try {
+        await BD.estoqueMinimo(p.id, n);
+        p.estoque_minimo = n;
+        m.textContent = 'Mínimo salvo.'; m.className = 'msg ok';
+        renderEstoque();
+      } catch (e) { erro(e); }
+    });
+    try {
+      const movs = await BD.estoqueMovs(p.id);
+      j.el.querySelector('#eHist').innerHTML = movs.length
+        ? movs.map(x => '<div class="linha"><div class="cresce"><b>' + (x.quantidade > 0 ? '+' : '−') + esc(qtdTxt(Math.abs(x.quantidade))) + ' ' + esc(un) + '</b>' +
+            '<span>' + esc(App.dataBR(String(x.criado_em).slice(0, 10))) + (x.motivo ? ' · ' + esc(x.motivo) : '') + '</span></div>' +
+            (x.saldo !== null ? '<span class="dica" style="margin:0">ficou ' + esc(qtdTxt(x.saldo)) + '</span>' : '') + '</div>').join('')
+        : '<p class="dica" style="margin:0">Nenhum movimento ainda.</p>';
+    } catch (e) {
+      j.el.querySelector('#eHist').innerHTML = '<p class="dica" style="margin:0">' + esc(e.message || 'Não deu para buscar o histórico.') + '</p>';
+    }
   }
 
   // ---------- TEXTOS ----------

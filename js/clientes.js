@@ -92,6 +92,35 @@ const Clientes = (() => {
   }
 
   // ---------- cadastro curto do cliente ----------
+  // ---------- CPF / CNPJ (sql/23) ----------
+  // Guardado só com números; aqui confere os dígitos verificadores e mostra com pontos.
+  function soNumeros(t) { return String(t || '').replace(/\D/g, ''); }
+  function cpfValido(n) {
+    if (!/^\d{11}$/.test(n) || /^(\d)\1+$/.test(n)) return false;
+    for (let t = 9; t < 11; t++) {
+      let soma = 0;
+      for (let i = 0; i < t; i++) soma += Number(n[i]) * (t + 1 - i);
+      if (((soma * 10) % 11) % 10 !== Number(n[t])) return false;
+    }
+    return true;
+  }
+  function cnpjValido(n) {
+    if (!/^\d{14}$/.test(n) || /^(\d)\1+$/.test(n)) return false;
+    const dv = len => {
+      const pesos = len === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+      const soma = pesos.reduce((t, p, i) => t + p * Number(n[i]), 0);
+      const r = soma % 11;
+      return r < 2 ? 0 : 11 - r;
+    };
+    return dv(12) === Number(n[12]) && dv(13) === Number(n[13]);
+  }
+  function documentoTexto(d) {
+    const n = soNumeros(d);
+    if (n.length === 11) return n.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+    if (n.length === 14) return n.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+    return n;
+  }
+
   function formCliente(c) {
     const novo = !c;
     const v = c || { nome: '', telefone: '', endereco: '', genero: '', pessoa: 'fisica', contato_local: '' };
@@ -112,6 +141,7 @@ const Clientes = (() => {
       '<div id="cContatoBox"><label for="cContato">Contato no local (quem recebe a equipe)</label>' +
         '<input id="cContato" placeholder="Ex.: Maria" value="' + esc(v.contato_local || '') + '">' +
         '<p class="dica" style="margin-top:4px">As mensagens e os documentos saúdam este contato, não a empresa.</p></div>' +
+      '<label for="cDoc" id="cDocRot">CPF</label><input id="cDoc" inputmode="numeric" placeholder="só números" value="' + esc(documentoTexto(v.documento)) + '">' +
       '<label for="cTel">Telefone (WhatsApp)</label><input id="cTel" inputmode="tel" value="' + esc(v.telefone || '') + '">' +
       '<label for="cEnd">Endereço</label><input id="cEnd" data-maiuscula value="' + esc(v.endereco || '') + '">' +
       '<p class="dica">O plano (mensal ou PMOC), o valor, as datas e os aparelhos ficam em "Contrato", na ficha do cliente.</p>' +
@@ -126,7 +156,11 @@ const Clientes = (() => {
       const emp = pessoaSel.value === 'juridica';
       j.el.querySelector('#cGeneroBox').classList.toggle('hide', emp);
       j.el.querySelector('#cContatoBox').classList.toggle('hide', !emp);
+      j.el.querySelector('#cDocRot').textContent = emp ? 'CNPJ' : 'CPF';
+      j.el.querySelector('#cDoc').placeholder = emp ? '00.000.000/0000-00' : '000.000.000-00';
     }
+    const docEl = j.el.querySelector('#cDoc');
+    docEl.addEventListener('blur', () => { docEl.value = documentoTexto(docEl.value); });
     pessoaSel.addEventListener('change', pintaPessoa);
     pintaPessoa();
 
@@ -135,10 +169,20 @@ const Clientes = (() => {
     j.el.querySelector('#cSalvar').addEventListener('click', async () => {
       const nome = j.el.querySelector('#cNome').value.trim();
       if (nome.length < 2) { msg.textContent = 'Escreva o nome do cliente.'; msg.className = 'msg err'; return; }
+      const doc = soNumeros(docEl.value);
+      const emp = pessoaSel.value === 'juridica';
+      if (doc && !(emp ? cnpjValido(doc) : cpfValido(doc))) {
+        msg.textContent = emp
+          ? (doc.length === 11 ? 'Isso parece um CPF. Para empresa, use o CNPJ (14 números) ou troque para Física.' : 'CNPJ inválido. Confira os 14 números.')
+          : (doc.length === 14 ? 'Isso parece um CNPJ. Troque "Pessoa" para Jurídica.' : 'CPF inválido. Confira os 11 números.');
+        msg.className = 'msg err';
+        return;
+      }
       const b = j.el.querySelector('#cSalvar');
       b.disabled = true;
       try {
         const salvo = await BD.clienteSalvar({
+          documento: doc,
           id: c ? c.id : null,
           nome: nome,
           telefone: j.el.querySelector('#cTel').value,
@@ -626,6 +670,7 @@ const Clientes = (() => {
         linhaInfo('Telefone', c.telefone) +
         linhaInfo('Endereço', c.endereco) +
         linhaInfo('Pessoa', c.pessoa === 'juridica' ? 'Jurídica (empresa)' : 'Física') +
+        linhaInfo(c.pessoa === 'juridica' ? 'CNPJ' : 'CPF', c.documento ? documentoTexto(c.documento) : 'não informado') +
         (c.pessoa === 'juridica'
           ? linhaInfo('Contato no local', c.contato_local)
           : linhaInfo('Tratamento', c.genero === 'masculino' ? 'Sr.' : c.genero === 'feminino' ? 'Sra.' : 'não informado')),
