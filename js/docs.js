@@ -458,9 +458,19 @@ const Docs = (() => {
     return '<tr><td class="r">' + esc(rotulo) + '</td><td>' + (valor ? esc(valor) : '—') + '</td></tr>';
   }
 
+  // CPF/CNPJ com pontos (vem só com números do banco, sql/23).
+  function docClienteTxt(c) {
+    const n = String((c && c.documento) || '').replace(/\D/g, '');
+    if (n.length === 11) return { rot: 'CPF', txt: n.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') };
+    if (n.length === 14) return { rot: 'CNPJ', txt: n.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') };
+    return null;
+  }
+
   function tabelaCliente(c, s, dataTxt, tecnico) {
+    const doc = docClienteTxt(c);
     return '<h2>Cliente</h2><table>' +
       linha('Cliente', c.nome || 'Cliente') +
+      (doc ? linha(doc.rot, doc.txt) : '') +
       linha('Endereço', c.endereco) +
       linha('Telefone', c.telefone) +
       linha('Data', dataTxt) +
@@ -662,6 +672,12 @@ const Docs = (() => {
 
     const corpo =
       '<p>' + esc(t.prezado) + ' ' + esc(quemRecebe(c, t)) + ',<br>segue o orçamento solicitado.</p>' +
+      '<h2>Cliente</h2><table>' +
+        linha('Cliente', c.nome || 'Cliente') +
+        linha(docClienteTxt(c) ? docClienteTxt(c).rot : (c.pessoa === 'juridica' ? 'CNPJ' : 'CPF'), docClienteTxt(c) ? docClienteTxt(c).txt : '') +
+        linha('Endereço', c.endereco) +
+        linha('Telefone', c.telefone) +
+      '</table>' +
       '<div class="aviso">Este orçamento é válido até ' + esc(dataBR(ate)) + ' (' + dias + ' dias). ' +
         'Depois dessa data, os valores e a disponibilidade de agenda podem mudar.</div>' +
       '<table><tr><th>Serviço</th><th class="n">Qtd.</th>' + (soTotal ? '' : '<th class="n">Valor unit.</th><th class="n">Total</th>') + '</tr>' +
@@ -700,7 +716,8 @@ const Docs = (() => {
     const empresa = (o.empresa && (o.empresa.razao_social || o.empresa.nome)) || 'NG Ar Condicionado';
     return '<div class="recValor">' + esc(App.dinheiro(o.valor)) + '</div>' +
       '<p class="recTexto">' + (o.nome
-        ? 'Recebemos ' + deQuem(o.tratamento) + '<b>' + esc(o.nome) + '</b> a importância de '
+        ? 'Recebemos ' + deQuem(o.tratamento) + '<b>' + esc(o.nome) + '</b>' +
+            (o.doc ? ', ' + esc(o.doc.rot) + ' nº ' + esc(o.doc.txt) + ',' : '') + ' a importância de '
         : 'Recebemos a importância de ') +
         '<b>' + esc(App.dinheiro(o.valor)) + '</b> (' + esc(extenso(o.valor)) + ')' +
         (referente ? ', referente a ' + esc(referente) : '') +
@@ -742,6 +759,7 @@ const Docs = (() => {
 
     const corpo = corpoRecibo({
       nome: c.nome || '',
+      doc: docClienteTxt(c),
       tratamento: t,
       valor: total,
       referente: desc,
@@ -1240,6 +1258,18 @@ const Docs = (() => {
   async function ver(tipo, servicoId, opcoes) {
     if (!servicoId) throw new Error('Serviço não informado.');
     const [d, e] = await App.ocupado(Promise.all([BD.documentoDados(servicoId), empresa()]), 'Montando o documento…');
+    // O CPF/CNPJ (sql/23) não vem na função do banco: busca no cadastro do cliente. Se não
+    // der (ex.: sem permissão), o documento sai sem ele.
+    if (d && d.cliente && d.cliente.id && !d.cliente.documento) {
+      try {
+        const cad = await BD.cliente(d.cliente.id);
+        if (cad) {
+          d.cliente.documento = cad.documento || null;
+          if (!d.cliente.pessoa) d.cliente.pessoa = cad.pessoa;
+          if (!d.cliente.endereco) d.cliente.endereco = cad.endereco;
+        }
+      } catch (x) { /* segue sem o CPF/CNPJ */ }
+    }
     let html, prefixo, titulo;
     if (tipo === 'relatorio') { html = htmlRelatorio(d, e); prefixo = 'Relatorio'; titulo = 'Relatório'; }
     else if (tipo === 'orcamento') { html = htmlOrcamento(d, e); prefixo = 'Orcamento'; titulo = 'Orçamento'; }
