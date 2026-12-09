@@ -386,10 +386,23 @@ const Quadro = (() => {
       q.querySelectorAll('.col.porCima').forEach(c => { if (c !== col) c.classList.remove('porCima'); });
       if (col) col.classList.add('porCima');
     }
+    // Destino: a coluna que está debaixo do cartão; se ele ainda estiver sobre a própria
+    // coluna (ou fora de todas), basta ter andado um pouco para o lado que vai para a
+    // etapa vizinha naquele sentido. Assim não precisa levar o cartão até lá em cima.
+    function alvo(dx) {
+      const cols = Array.from(q.querySelectorAll('.col'));
+      const sob = colunaSobre(g.card);
+      if (sob && sob !== g.origem) return sob;
+      if (Math.abs(dx) < 60) return null;
+      const i = cols.indexOf(g.origem);
+      if (i < 0) return null;
+      return cols[dx > 0 ? i + 1 : i - 1] || null;
+    }
     function aplica() {
       const dx = g.x - g.x0 + (q.scrollLeft - g.rolagem0);
       g.card.style.transform = 'translateX(' + dx + 'px)';
-      marca(colunaSobre(g.card));
+      g.alvo = alvo(dx);
+      marca(g.alvo);
     }
     // Perto da borda, o quadro rola sozinho (no celular as colunas são largas).
     function rolar() {
@@ -421,7 +434,8 @@ const Quadro = (() => {
       const card = ev.target.closest('.tij');
       if (!card) return;
       g = { card: card, sid: card.dataset.id, id: ev.pointerId, x0: ev.clientX, x: ev.clientX,
-            y0: ev.clientY, rolagem0: q.scrollLeft, arrasta: false, quadro: 0 };
+            y0: ev.clientY, rolagem0: q.scrollLeft, arrasta: false, quadro: 0,
+            origem: card.closest('.col'), alvo: null };
     });
 
     q.addEventListener('pointermove', ev => {
@@ -447,7 +461,7 @@ const Quadro = (() => {
       const gesto = g;
       if (!gesto.arrasta) { g = null; return; }
       ignoraCliqueAte = Date.now() + 350;
-      const col = ev.type === 'pointerup' ? colunaSobre(gesto.card) : null;
+      const col = ev.type === 'pointerup' ? gesto.alvo : null;
       limpa();
       if (col) perguntarMover(gesto.sid, col.dataset.etapa);
     }

@@ -5,4 +5,10 @@
    ===================================================================================== */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', evento => evento.waitUntil(self.clients.claim()));
-self.addEventListener('fetch', () => { /* deixa o navegador buscar na rede, como sempre */ });
+// A página principal sempre é conferida no servidor (cache: 'no-cache'), para o app instalado
+// não ficar preso numa versão antiga. O resto vai pela rede normal; os arquivos levam ?v=versão.
+self.addEventListener('fetch', evento => {
+  const req = evento.request;
+  if (req.mode !== 'navigate') return;
+  evento.respondWith(fetch(req, { cache: 'no-cache' }).catch(() => fetch(req)));
+});
