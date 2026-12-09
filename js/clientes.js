@@ -479,6 +479,71 @@ const Clientes = (() => {
     return '<div class="linha"><div class="cresce"><b>' + esc(rotulo) + '</b><span>' + esc(valor || '—') + '</span></div></div>';
   }
 
+  // Onde está o contrato assinado (PDF ou foto guardada no Drive pelo ajudante).
+  function assinadoHTML(c) {
+    if (!c.contrato_assinado_url) {
+      return '<div class="linha"><div class="cresce"><b>Contrato assinado</b>' +
+        '<span>Ainda não guardado. Toque em "Guardar contrato assinado" e escolha o PDF ou tire uma foto.</span></div></div>';
+    }
+    const quando = c.contrato_assinado_em ? ' · guardado em ' + App.dataBR(String(c.contrato_assinado_em).slice(0, 10)) : '';
+    return '<a class="linha toque" href="' + esc(c.contrato_assinado_url) + '" target="_blank" rel="noopener">' +
+      '<div class="cresce"><b>Contrato assinado</b><span>' + esc(c.contrato_assinado_nome || 'Abrir arquivo') + quando + '</span></div>' +
+      '<span class="selo ok">Abrir</span></a>';
+  }
+
+  // Lê o arquivo escolhido: PDF vai como está; foto é reduzida (2000 px) para subir rápido.
+  function lerContrato(file) {
+    return new Promise((ok, falha) => {
+      if (file.size > 15 * 1024 * 1024) { falha(new Error('O arquivo é grande demais (mais de 15 MB).')); return; }
+      const fr = new FileReader();
+      fr.onerror = () => falha(new Error('Não deu para ler o arquivo. Tente outro.'));
+      fr.onload = () => {
+        if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name || '')) {
+          ok(String(fr.result).replace(/^data:[^;]*;/, 'data:application/pdf;'));
+          return;
+        }
+        const img = new Image();
+        img.onerror = () => falha(new Error('Envie um PDF ou uma foto (JPG ou PNG).'));
+        img.onload = () => {
+          try {
+            const escala = Math.min(1, 2000 / (Math.max(img.width, img.height) || 1));
+            const cv = document.createElement('canvas');
+            cv.width = Math.max(1, Math.round(img.width * escala));
+            cv.height = Math.max(1, Math.round(img.height * escala));
+            cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+            ok(cv.toDataURL('image/jpeg', 0.8));
+          } catch (e) { falha(new Error('Não deu para preparar a foto.')); }
+        };
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function guardarAssinado(c, bt, m) {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'application/pdf,image/*';
+    inp.addEventListener('change', async () => {
+      const file = inp.files && inp.files[0];
+      if (!file) return;
+      m.className = 'msg hide';
+      const txt = bt.innerHTML;
+      bt.disabled = true; bt.textContent = 'Enviando…';
+      try {
+        await BD.contratoAssinadoSalvar(c.id, await lerContrato(file));
+        recado = { txt: 'Contrato assinado guardado na pasta do cliente no Drive.', tipo: 'ok' };
+        App.ir('clientes', { clienteId: c.id });
+      } catch (e) {
+        m.textContent = e.semAjudante ? 'O ajudante não está ligado: não dá para guardar o arquivo agora.'
+          : (e.message || 'Não deu para guardar o contrato.');
+        m.className = 'msg err';
+        bt.disabled = false; bt.innerHTML = txt;
+      }
+    });
+    inp.click();
+  }
+
   // O bloco do contrato na ficha: o mesmo plano do cliente, só que por extenso.
   function planoHTML(c, aps) {
     const plano = c.plano || 'nenhum';
@@ -507,11 +572,13 @@ const Clientes = (() => {
       const nome = ETAPA[s.etapa] || s.etapa;
       const motivo = s.etapa === 'cancelado' && s.cancelado_motivo
         ? ' · ' + esc(s.cancelado_motivo) : '';
-      return '<div class="linha">' +
+      // Tocar no serviço abre a janela dele no Quadro (orçamento, etapa, documentos…).
+      return '<button type="button" class="linha toque" data-servico="' + esc(s.id) + '">' +
         '<div class="cresce"><b>' + esc(s.descricao || 'Serviço') + '</b>' +
           '<span>' + (s.data ? App.dataBR(s.data) : 'sem data') + ' · ' + esc(nome) + motivo + '</span></div>' +
         '<span class="selo ' + (ETAPA_COR[s.etapa] || 'info') + '">' + esc(nome) + '</span>' +
-      '</div>';
+        '<span class="seta" aria-hidden="true">›</span>' +
+      '</button>';
     }).join('') + '</div>';
   }
 
@@ -564,8 +631,10 @@ const Clientes = (() => {
           : linhaInfo('Tratamento', c.genero === 'masculino' ? 'Sr.' : c.genero === 'feminino' ? 'Sra.' : 'não informado')),
         '<button type="button" class="bt sec2" id="bEditar">Editar dados</button>') +
       bloco('documento', 'Contrato / plano', plano,
-        planoHTML(c, aps),
+        planoHTML(c, aps) + assinadoHTML(c),
         '<button type="button" class="bt sec2" id="bContrato">Editar contrato</button>' +
+        '<button type="button" class="bt sec2" id="bAssinado">' + Icone.svg('documento') + ' ' +
+          (c.contrato_assinado_url ? 'Trocar contrato assinado' : 'Guardar contrato assinado') + '</button>' +
         (c.plano !== 'nenhum' && c.plano
           ? '<button type="button" class="bt sec2" id="bDocContrato">' + Icone.svg('documento') + ' Contrato em PDF</button>'
           : '') +
@@ -604,6 +673,11 @@ const Clientes = (() => {
     el.querySelector('#bEditar').addEventListener('click', () => formCliente(c));
     el.querySelector('#bNovoApa').addEventListener('click', () => formAparelho(c.id));
     el.querySelector('#bContrato').addEventListener('click', () => formContrato(c, aps));
+    const bAssinado = el.querySelector('#bAssinado');
+    bAssinado.addEventListener('click', () => guardarAssinado(c, bAssinado, m));
+    el.querySelectorAll('[data-servico]').forEach(b => b.addEventListener('click', () => {
+      App.ir('quadro', { servicoId: b.dataset.servico });
+    }));
 
     const bDocContrato = el.querySelector('#bDocContrato');
     if (bDocContrato) bDocContrato.addEventListener('click', async () => {

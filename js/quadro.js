@@ -44,7 +44,8 @@ const Quadro = (() => {
   // ---------- peças pequenas ----------
   function etapaDe(id) {
     return ETAPAS.find(e => e.id === id) ||
-      (id === 'cancelado' ? { id: 'cancelado', nome: 'Cancelado', cor: 'cinza' } : { id: id, nome: id, cor: 'info' });
+      (id === 'cancelado' ? { id: 'cancelado', nome: 'Cancelado', cor: 'cinza' }
+        : id === 'pago' ? { id: 'pago', nome: 'Pago', cor: 'ok' } : { id: id, nome: id, cor: 'info' });
   }
   function clienteDe(id) { return (dados.clientes || []).find(c => c.id === id); }
   function aparelhoDe(id) { return (dados.aparelhos || []).find(a => a.id === id); }
@@ -326,8 +327,9 @@ const Quadro = (() => {
     el.querySelector('#qTentar').addEventListener('click', () => App.ir('quadro'));
   }
 
-  async function abrir(el) {
+  async function abrir(el, ctx, args) {
     elAtual = el;
+    const servicoPedido = args && args.servicoId;   // vindo da ficha do cliente: já abre o serviço
     el.innerHTML = App.cabecalho('Quadro', 'Escritório') +
       '<div class="card vazio"><div class="vazioIco" aria-hidden="true">' + Icone.svg('quadro') + '</div><p>Buscando os serviços…</p></div>';
     try {
@@ -337,6 +339,16 @@ const Quadro = (() => {
       desenhar(el);
       marcaAtualizado();
       ligarAtualizacao();
+      if (servicoPedido) {
+        // Pago e cancelado não ficam no quadro: busca só esse serviço para mostrar a janela.
+        if (!(dados.servicos || []).some(x => x.id === servicoPedido)) {
+          try {
+            const extra = await BD.servicoQuadro(servicoPedido);
+            if (extra) { extra.foraDoQuadro = true; dados.servicos.push(extra); }
+          } catch (e) { /* sem o serviço, fica só o quadro */ }
+        }
+        abrirServico(servicoPedido);
+      }
     } catch (e) {
       erroTela(el, e.message || 'Não deu para buscar o quadro.');
     }

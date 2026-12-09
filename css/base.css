@@ -1491,3 +1491,13 @@ html.abrindo #carregando:not(.sumir) { opacity: 1; visibility: visible; pointer-
 /* Mesmo fundo e mesmas cores da tela de abertura (que é sempre clara), para não piscar. */
 html.abrindo #carregando { background: #e2e9ed; --logo-esc: #2f4656; }
 html.abrindo #carregando .msg { color: #53646c; animation: ng-surge .4s ease 1.4s both; }
+
+/* Linha que se toca (serviço na ficha do cliente, contrato assinado): parece linha, age como botão. */
+button.linha.toque, a.linha.toque {
+  width: 100%; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit;
+  text-align: left; cursor: pointer; text-decoration: none; border-radius: 8px;
+}
+.linha + .linha.toque, .linha.toque + .linha { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--linha); }
+.linha.toque:hover .cresce b { color: var(--azul, #1565c0); }
+.linha.toque:focus-visible { outline: 2px solid var(--azul, #1565c0); outline-offset: 2px; }
+.linha.toque .seta { color: var(--suave); font-size: 20px; line-height: 1; }

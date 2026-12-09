@@ -463,7 +463,7 @@ const BD = (() => {
     const { data, error } = await cli.from('clientes')
       .select('id,nome,telefone,endereco,plano,valor_plano,' +
         'contrato_inicio,contrato_fim,dia_vencimento,art_trt,contrato_obs,aparelhos_plano,' +
-        'genero,pessoa,contato_local')
+        'genero,pessoa,contato_local,contrato_assinado_url,contrato_assinado_nome,contrato_assinado_em')
       .eq('id', id)
       .maybeSingle();
     if (error) throw traduz(error);
@@ -553,6 +553,16 @@ const BD = (() => {
   // ---------- Escritório: quadro de serviços ----------
   // Uma leitura só para o quadro inteiro: serviços (menos pagos e cancelados), clientes, aparelhos
   // (com a situação) e a equipe. Assim a tela não fica pedindo pedaço por pedaço.
+  // Um serviço só, com os mesmos campos do quadro (para abrir um pago ou cancelado pela ficha do cliente).
+  async function servicoQuadro(id) {
+    precisa();
+    const { data, error } = await cli.from('servicos')
+      .select('id,etapa,cliente_id,aparelhos,tecnico_id,data,descricao,itens,origem,contato_nome,contato_telefone,criado_em,acompanhar,cancelado_motivo')
+      .eq('id', id).maybeSingle();
+    if (error) throw traduz(error);
+    return data;
+  }
+
   async function quadroDados() {
     precisa();
     const [s, c, a, p, d] = await Promise.all([
@@ -1109,6 +1119,11 @@ const BD = (() => {
   // ---------- Ajudante (Apps Script) ----------
   // Ligado só quando o Irving preencher o AJUDANTE_URL (tarefa 07).
   const ajudanteLigado = !/COLOQUE_AQUI/.test(String(CFG.AJUDANTE_URL));
+  // Contrato assinado (PDF ou foto) do cliente: o ajudante guarda no Drive e grava o link.
+  async function contratoAssinadoSalvar(clienteId, arquivo) {
+    return ajudante('contratoSalvar', { cliente_id: clienteId, arquivo: arquivo });
+  }
+
   async function ajudante(acao, dados) {
     if (!ajudanteLigado) {
       const e = new Error('O ajudante ainda não está ligado (tarefa 07).');
@@ -1155,9 +1170,9 @@ const BD = (() => {
     pessoaDoCliente, usuariosTomados, pessoaCriarCliente, clienteAcessoAtivar,
     clienteArea, servicoAprovar, clienteChamadoCriar,
     agendaTecnico, tecnicoServico, tecnicoComecar, tecnicoConcluir, tecnicoResponder,
-    documentoDados, arquivoSalvar, ajudante,
+    documentoDados, arquivoSalvar, contratoAssinadoSalvar, ajudante,
     oQueDepende, clienteExcluir, aparelhoExcluir,
     servicoCancelar, pessoaPapel, senhaTrocada, minhaSenha, acompanhar, servicoNovoLink,
-    pessoasTodas, servicosTecnico, servicosDoCliente
+    pessoasTodas, servicosTecnico, servicosDoCliente, servicoQuadro
   };
 })();
